@@ -325,7 +325,9 @@ changes:
 
 Требования к окружению: стабильный .NET SDK 10.0, начиная с 10.0.100. Версия SDK выбирается согласно `global.json`.
 
-Команды выполняются из корня репозитория. Для текущего запуска не нужны база данных, учётные данные или внешние сервисы; сторонних NuGet-пакетов нет. Сервер слушает `127.0.0.1:5080`; порт должен быть свободен. Остановка - `Ctrl+C`.
+Команды выполняются из корня репозитория. Пакеты NuGet восстанавливаются с nuget.org (`NuGet.Config`). Сервер слушает `127.0.0.1:5080`; порт должен быть свободен. Остановка - `Ctrl+C`.
+
+База SQLite создаётся сервером при первом запуске в `data/configrelease.db` относительно рабочего каталога сервера; `dotnet run --project` запускает сервер из каталога проекта, поэтому при локальном запуске это `src/ConfigRelease.Api/data/`. Если база пуста и задана переменная `CONFIGRELEASE_SEED=true`, сервер записывает в неё учебные данные, а токены пользователей и сервисных клиентов - в `data/seed-tokens.json` рядом с базой. Повторный запуск с непустой базой данные не меняет. Чтобы начать заново, остановите сервер и удалите эту папку `data/`. Она исключена из Git.
 
 ### Windows / PowerShell
 
@@ -334,8 +336,10 @@ changes:
 ```powershell
 $dotnetPath = if (Test-Path -LiteralPath '.\.dotnet\dotnet.exe') { '.\.dotnet\dotnet.exe' } else { 'dotnet' }
 & $dotnetPath --version
-& $dotnetPath restore .\src\ConfigRelease.Api\ConfigRelease.Api.csproj --configfile .\NuGet.Config
-& $dotnetPath build .\src\ConfigRelease.Api\ConfigRelease.Api.csproj --no-restore
+& $dotnetPath restore .\ConfigRelease.sln --configfile .\NuGet.Config
+& $dotnetPath build .\ConfigRelease.sln --no-restore
+& $dotnetPath test --solution .\ConfigRelease.sln --no-build
+$env:CONFIGRELEASE_SEED = 'true'
 & $dotnetPath run --project .\src\ConfigRelease.Api\ConfigRelease.Api.csproj --no-build --no-launch-profile --urls http://127.0.0.1:5080
 ```
 
@@ -345,7 +349,11 @@ $dotnetPath = if (Test-Path -LiteralPath '.\.dotnet\dotnet.exe') { '.\.dotnet\do
 $healthResponse = Invoke-WebRequest -Uri 'http://127.0.0.1:5080/health'
 $healthResponse.StatusCode
 $healthResponse.Content
+$tokens = Get-Content -Raw .\src\ConfigRelease.Api\data\seed-tokens.json | ConvertFrom-Json
+$headers = @{ Authorization = "Bearer $($tokens.'editor')" }
 ```
+
+`$headers` передаётся в `Invoke-WebRequest -Headers $headers` при обращении к остальным адресам API. Без токена все адреса, кроме `/health`, отвечают `401`.
 
 ### Linux / macOS
 
@@ -353,9 +361,10 @@ $healthResponse.Content
 
 ```sh
 dotnet --version
-dotnet restore src/ConfigRelease.Api/ConfigRelease.Api.csproj --configfile NuGet.Config
-dotnet build src/ConfigRelease.Api/ConfigRelease.Api.csproj --no-restore
-dotnet run --project src/ConfigRelease.Api/ConfigRelease.Api.csproj --no-build --no-launch-profile --urls http://127.0.0.1:5080
+dotnet restore ConfigRelease.sln --configfile NuGet.Config
+dotnet build ConfigRelease.sln --no-restore
+dotnet test --solution ConfigRelease.sln --no-build
+CONFIGRELEASE_SEED=true dotnet run --project src/ConfigRelease.Api/ConfigRelease.Api.csproj --no-build --no-launch-profile --urls http://127.0.0.1:5080
 ```
 
 В другом терминале:
@@ -364,7 +373,9 @@ dotnet run --project src/ConfigRelease.Api/ConfigRelease.Api.csproj --no-build -
 curl -i http://127.0.0.1:5080/health
 ```
 
-Ожидаемый результат: HTTP `200 OK`, тип ответа `application/json` и тело:
+Токены лежат в `src/ConfigRelease.Api/data/seed-tokens.json`; запрос с токеном передаёт заголовок `Authorization: Bearer <токен>`.
+
+Ожидаемый результат проверки `/health`: HTTP `200 OK`, тип ответа `application/json` и тело:
 
 ```json
 {"status":"ok","service":"ConfigRelease"}
