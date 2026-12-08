@@ -351,6 +351,7 @@ $healthResponse.StatusCode
 $healthResponse.Content
 $tokens = Get-Content -Raw .\src\ConfigRelease.Api\data\seed-tokens.json | ConvertFrom-Json
 $headers = @{ Authorization = "Bearer $($tokens.'editor')" }
+(Invoke-WebRequest -Uri 'http://127.0.0.1:5080/configs/payments/envs/dev/versions' -Headers $headers).Content
 ```
 
 `$headers` передаётся в `Invoke-WebRequest -Headers $headers` при обращении к остальным адресам API. Без токена все адреса, кроме `/health`, отвечают `401`.
@@ -374,6 +375,10 @@ curl -i http://127.0.0.1:5080/health
 ```
 
 Токены лежат в `src/ConfigRelease.Api/data/seed-tokens.json`; запрос с токеном передаёт заголовок `Authorization: Bearer <токен>`.
+
+```sh
+curl -i -H "Authorization: Bearer <токен editor>" http://127.0.0.1:5080/configs/payments/envs/dev/versions
+```
 
 Ожидаемый результат проверки `/health`: HTTP `200 OK`, тип ответа `application/json` и тело:
 

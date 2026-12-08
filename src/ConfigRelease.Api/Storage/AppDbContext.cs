@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace ConfigRelease.Api.Storage;
 
@@ -23,6 +24,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         builder.Properties<SenderKind>().HaveConversion<string>();
         builder.Properties<Env>().HaveConversion<string>();
         builder.Properties<ProposalStatus>().HaveConversion<string>();
+        // SQLite теряет пометку UTC. Время в базе всегда UTC, поэтому при чтении пометка ставится заново.
+        builder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
     }
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -120,3 +123,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         });
     }
 }
+
+public sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(
+    v => v.ToUniversalTime(),
+    v => DateTime.SpecifyKind(v, DateTimeKind.Utc));

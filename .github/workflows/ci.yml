@@ -1,0 +1,26 @@
+# Сборка и тесты на каждый PR и на каждый push в main.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      # Версию SDK берём из global.json, как и при локальном запуске.
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - run: dotnet restore ConfigRelease.sln --configfile NuGet.Config
+      - run: dotnet build ConfigRelease.sln --no-restore
+      - run: dotnet test --solution ConfigRelease.sln --no-build

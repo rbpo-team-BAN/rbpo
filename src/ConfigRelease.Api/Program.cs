@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using ConfigRelease.Api.Auth;
+using ConfigRelease.Api.Endpoints;
 using ConfigRelease.Api.Storage;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -33,6 +34,8 @@ app.MapGet("/health", () => Results.Ok(new
     status = "ok",
     service = "ConfigRelease"
 })).AllowAnonymous();
+
+app.MapReadEndpoints();
 
 if (app.Environment.IsEnvironment("Testing"))
 {
