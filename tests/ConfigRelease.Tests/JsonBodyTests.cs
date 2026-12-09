@@ -18,7 +18,10 @@ public sealed class JsonBodyTests : IDisposable
     {
         var content = new ByteArrayContent(body);
         if (contentType is not null)
+        {
             content.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
+        }
+
         return host.UserClient("bob").PostAsync("/versions/list", content, TestContext.Current.CancellationToken);
     }
 
@@ -28,7 +31,7 @@ public sealed class JsonBodyTests : IDisposable
     private static async Task AssertError(HttpResponseMessage response, HttpStatusCode status, string body)
     {
         await response.AssertStatusAsync(status);
-        Assert.Equal(body, await response.Content.ReadAsStringAsync());
+        Assert.Equal(body, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -100,10 +103,10 @@ public sealed class JsonBodyTests : IDisposable
     [Fact]
     public async Task Depth_limit_is_8()
     {
-        const string ok = """{"configId":"checkout","environment":"dev","x":[[[[[[{}]]]]]]}""";   // 8 уровней
-        const string deep = """{"configId":"checkout","environment":"dev","x":[[[[[[[{}]]]]]]]}"""; // 9 уровней
-        await (await Send(ok)).AssertStatusAsync(HttpStatusCode.OK);
-        await AssertError(await Send(deep), HttpStatusCode.BadRequest, """{"code":"too_deep"}""");
+        const string kEightLevels = """{"configId":"checkout","environment":"dev","x":[[[[[[{}]]]]]]}""";   // 8 уровней
+        const string kNineLevels = """{"configId":"checkout","environment":"dev","x":[[[[[[[{}]]]]]]]}"""; // 9 уровней
+        await (await Send(kEightLevels)).AssertStatusAsync(HttpStatusCode.OK);
+        await AssertError(await Send(kNineLevels), HttpStatusCode.BadRequest, """{"code":"too_deep"}""");
 
         var veryDeep = "{\"a\":" + new string('[', 5000) + new string(']', 5000) + "}";
         await AssertError(await Send(veryDeep), HttpStatusCode.BadRequest, """{"code":"too_deep"}""");
@@ -167,7 +170,7 @@ public sealed class JsonBodyTests : IDisposable
     public async Task Error_does_not_echo_input()
     {
         var response = await Send("""{"configId":"<script>secret</script>", "environment": oops}""");
-        var text = await response.Content.ReadAsStringAsync();
+        var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.DoesNotContain("secret", text);
         Assert.DoesNotContain("Exception", text);
     }

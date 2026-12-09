@@ -38,7 +38,10 @@ public sealed class AuthTests : IDisposable
             ? new HttpRequestMessage(HttpMethod.Get, path)
             : new HttpRequestMessage(HttpMethod.Post, path) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
         if (authorization is not null)
+        {
             request.Headers.TryAddWithoutValidation("Authorization", authorization);
+        }
+
         return request;
     }
 
@@ -94,7 +97,7 @@ public sealed class AuthTests : IDisposable
     {
         var response = await host.CreateClient().GetAsync("/health", TestContext.Current.CancellationToken);
         await response.AssertStatusAsync(HttpStatusCode.OK);
-        Assert.Equal("""{"status":"ok","service":"ConfigRelease"}""", await response.Content.ReadAsStringAsync());
+        Assert.Equal("""{"status":"ok","service":"ConfigRelease"}""", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     // D-01-P1: токена нет ни в базе, ни в журнале; в журнале вместо заголовка [Redacted].
@@ -111,7 +114,10 @@ public sealed class AuthTests : IDisposable
         {
             var path = host.DbPath + suffix;
             if (!File.Exists(path))
+            {
                 continue;
+            }
+
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var copy = new MemoryStream();
             stream.CopyTo(copy);
@@ -145,7 +151,7 @@ public sealed class AuthTests : IDisposable
         var allowed = await host.UserClient("admin").PostJsonAsync("/approvers/add",
             new { configId = "payments", userId = erin, actorId = alice, author = "alice" });
         await allowed.AssertStatusAsync(HttpStatusCode.OK);
-        var entry = host.WithDb(db => db.History.Single(h => h.EventType == EventTypes.ApproverAdded));
+        var entry = host.WithDb(db => db.History.Single(h => h.EventType == EventTypes.kApproverAdded));
         Assert.Equal(admin, entry.ActorId);
     }
 

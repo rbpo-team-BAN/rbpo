@@ -22,7 +22,7 @@ public sealed class ConsumerTests : IDisposable
         await response.AssertStatusAsync(HttpStatusCode.OK);
         Assert.Equal(
             """{"logLevel":"Information","requestTimeoutSeconds":30,"retryCount":3,"newCheckoutEnabled":false,"bannerText":null}""",
-            await response.Content.ReadAsStringAsync());
+            await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     // SR-08 п. 4: с includeSchema - номер, схема и те же значения.
@@ -35,7 +35,7 @@ public sealed class ConsumerTests : IDisposable
         var body = await response.JsonAsync();
         Assert.Equal(["number", "schema", "values"], body.EnumerateObject().Select(p => p.Name).ToList());
         Assert.Equal(1, body.GetProperty("number").GetInt32());
-        Assert.Equal(SeedData.PaymentsSchema.Trim(), body.GetProperty("schema").GetRawText());
+        Assert.Equal(SeedData.kPaymentsSchema.Trim(), body.GetProperty("schema").GetRawText());
         // Типы значений сохраняются: 1.25 - число, отсутствующий необязательный ключ не появляется.
         Assert.Equal("""{"minPoolSize":5,"maxPoolSize":10,"feePercent":1.25}""", body.GetProperty("values").GetRawText());
     }
@@ -49,7 +49,7 @@ public sealed class ConsumerTests : IDisposable
         {
             db.Versions.Add(new ConfigVersion
             {
-                EnvId = envId, Number = 2, SchemaJson = SeedData.CheckoutSchema,
+                EnvId = envId, Number = 2, SchemaJson = SeedData.kCheckoutSchema,
                 ValuesJson = """{"logLevel":"Warning","requestTimeoutSeconds":45,"retryCount":3,"newCheckoutEnabled":true,"bannerText":"sale"}""",
                 PublishedAt = DateTime.UtcNow, PublishedBy = db.Users.Single(u => u.Login == "bob").Id,
             });
@@ -76,7 +76,7 @@ public sealed class ConsumerTests : IDisposable
         var response = await host.ServiceClient(client).PostJsonAsync("/consumer/configs/current",
             new { configId = config, environment = env, includeSchema = true });
         await response.AssertStatusAsync(HttpStatusCode.Forbidden);
-        Assert.Equal("""{"code":"forbidden"}""", await response.Content.ReadAsStringAsync());
+        Assert.Equal("""{"code":"forbidden"}""", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     // SR-08 п. 3: токен человека, даже редактора этой конфигурации, - отказ; без токена - 401.
@@ -106,7 +106,7 @@ public sealed class ConsumerTests : IDisposable
         {
             db.Versions.Add(new ConfigVersion
             {
-                EnvId = envId, Number = 2, SchemaJson = SeedData.CheckoutSchema,
+                EnvId = envId, Number = 2, SchemaJson = SeedData.kCheckoutSchema,
                 ValuesJson = """{"logLevel":"Error","requestTimeoutSeconds":10,"retryCount":0,"newCheckoutEnabled":false,"bannerText":null}""",
                 PublishedAt = DateTime.UtcNow,
             });
@@ -127,6 +127,6 @@ public sealed class ConsumerTests : IDisposable
         var response = await host.ServiceClient("checkout-prod-app").PostRawAsync("/consumer/configs/current",
             """{"configId":"checkout","environment":"prod","includeSchema":"true"}""");
         await response.AssertStatusAsync(HttpStatusCode.BadRequest);
-        Assert.Equal("""{"code":"invalid_body","field":"includeSchema"}""", await response.Content.ReadAsStringAsync());
+        Assert.Equal("""{"code":"invalid_body","field":"includeSchema"}""", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 }

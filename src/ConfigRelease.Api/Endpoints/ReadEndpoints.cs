@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using ConfigRelease.Api.Auth;
 using ConfigRelease.Api.Http;
 using ConfigRelease.Api.Storage;
@@ -34,26 +33,34 @@ public static class ReadEndpoints
 
     /// <summary>Общая часть O1–O3 по паре: тело, затем пара с правом чтения.</summary>
     private static async Task<(ConfigEnv? Pair, JsonBody? Body, IResult? Error)> ReadPairAsync(
-        HttpRequest request, ClaimsPrincipal user, Access access, CancellationToken ct)
+        HttpRequest request, Access access, CancellationToken ct)
     {
         var (body, error) = await JsonBody.ReadAsync(request, ct);
         if (body is null)
+        {
             return (null, null, error);
+        }
+
         if (!PairKey.TryRead(body, out var key, out error))
+        {
             return (null, null, error);
-        var pair = await access.FindReadablePairAsync(user.GetSender().Id, key.ConfigId, key.Env, ct);
+        }
+
+        var pair = await access.FindReadablePairAsync(request.HttpContext.GetSender().Id, key.ConfigId, key.Env, ct);
         return pair is null ? (null, null, ApiErrors.Forbidden()) : (pair, body, null);
     }
 
     private static async Task<IResult> ListVersions(
-        HttpRequest request, ClaimsPrincipal user, Access access, AppDbContext db, CancellationToken ct)
+        HttpRequest request, Access access, AppDbContext db, CancellationToken ct)
     {
-        var (pair, _, error) = await ReadPairAsync(request, user, access, ct);
+        var (pair, _, error) = await ReadPairAsync(request, access, ct);
         if (pair is null)
+        {
             return error!;
+        }
 
         var current = await CurrentNumberAsync(db, pair.Id, ct);
-        var versions = await db.Versions.AsNoTracking()
+        var versions = await db.Versions
             .Where(v => v.EnvId == pair.Id)
             .OrderBy(v => v.Number)
             .Select(v => new { v.Number, v.PublishedAt, v.PublishedBy })
@@ -64,19 +71,26 @@ public static class ReadEndpoints
     }
 
     private static async Task<IResult> GetVersion(
-        HttpRequest request, ClaimsPrincipal user, Access access, AppDbContext db, CancellationToken ct)
+        HttpRequest request, Access access, AppDbContext db, CancellationToken ct)
     {
-        var (pair, body, error) = await ReadPairAsync(request, user, access, ct);
+        var (pair, body, error) = await ReadPairAsync(request, access, ct);
         if (pair is null)
+        {
             return error!;
+        }
+
         if (!body!.TryGetVersionNumber("number", out var number, out error))
+        {
             return error!;
+        }
 
         // Версия ищется по номеру только внутри уже проверенной пары.
         var version = await db.Versions.AsNoTracking()
             .SingleOrDefaultAsync(v => v.EnvId == pair.Id && v.Number == number, ct);
         if (version is null)
+        {
             return ApiErrors.NotFound();
+        }
 
         var current = await CurrentNumberAsync(db, pair.Id, ct);
         return Results.Json(new VersionDetailDto(
@@ -85,11 +99,13 @@ public static class ReadEndpoints
     }
 
     private static async Task<IResult> ListProposals(
-        HttpRequest request, ClaimsPrincipal user, Access access, AppDbContext db, CancellationToken ct)
+        HttpRequest request, Access access, AppDbContext db, CancellationToken ct)
     {
-        var (pair, _, error) = await ReadPairAsync(request, user, access, ct);
+        var (pair, _, error) = await ReadPairAsync(request, access, ct);
         if (pair is null)
+        {
             return error!;
+        }
 
         var proposals = await db.Proposals.AsNoTracking()
             .Where(p => p.EnvId == pair.Id)
@@ -99,25 +115,32 @@ public static class ReadEndpoints
     }
 
     private static async Task<IResult> GetProposal(
-        HttpRequest request, ClaimsPrincipal user, Access access, CancellationToken ct)
+        HttpRequest request, Access access, CancellationToken ct)
     {
         var (body, error) = await JsonBody.ReadAsync(request, ct);
         if (body is null)
+        {
             return error!;
+        }
+
         if (!body.TryGetId("proposalId", out var proposalId, out error))
+        {
             return error!;
+        }
 
         // Драфт ищется по ID только среди доступных пар: чужой и отсутствующий дают одинаковый 404.
-        var proposal = await access.FindReadableProposalAsync(user.GetSender().Id, proposalId, ct);
+        var proposal = await access.FindReadableProposalAsync(request.HttpContext.GetSender().Id, proposalId, ct);
         return proposal is null ? ApiErrors.NotFound() : Results.Json(proposal.ToDto(), ApiJson.Options);
     }
 
     private static async Task<IResult> ListHistory(
-        HttpRequest request, ClaimsPrincipal user, Access access, AppDbContext db, CancellationToken ct)
+        HttpRequest request, Access access, AppDbContext db, CancellationToken ct)
     {
-        var (pair, _, error) = await ReadPairAsync(request, user, access, ct);
+        var (pair, _, error) = await ReadPairAsync(request, access, ct);
         if (pair is null)
+        {
             return error!;
+        }
 
         // История пары - только события с её env_id; изменения списков апруверов сюда не входят (O9).
         var events = await db.History.AsNoTracking()
@@ -128,7 +151,7 @@ public static class ReadEndpoints
     }
 
     private static Task<int> CurrentNumberAsync(AppDbContext db, long envId, CancellationToken ct) =>
-        db.CurrentPublications.AsNoTracking()
+        db.CurrentPublications
             .Where(c => c.EnvId == envId)
             .Select(c => c.VersionNumber)
             .SingleAsync(ct);

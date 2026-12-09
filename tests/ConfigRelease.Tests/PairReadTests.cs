@@ -62,9 +62,13 @@ public sealed class PairReadTests : IDisposable
             await response.AssertStatusAsync(allowed ? HttpStatusCode.OK : HttpStatusCode.Forbidden);
             var body = await response.JsonAsync();
             if (allowed)
+            {
                 Assert.Equal(JsonValueKind.Array, body.ValueKind);
+            }
             else
+            {
                 Assert.Equal("""{"code":"forbidden"}""", body.GetRawText()); // данных в ответе нет
+            }
         }
 
         var version = await client.PostJsonAsync("/versions/get", new { configId = config, environment = env, number = 1 });
@@ -105,7 +109,7 @@ public sealed class PairReadTests : IDisposable
         await response.AssertStatusAsync(HttpStatusCode.OK);
         var body = await response.JsonAsync();
         Assert.Equal("""{"minPoolSize":5,"maxPoolSize":10,"feePercent":1.25}""", body.GetProperty("values").GetRawText());
-        Assert.Equal(SeedData.PaymentsSchema.Trim(), body.GetProperty("schema").GetRawText());
+        Assert.Equal(SeedData.kPaymentsSchema.Trim(), body.GetProperty("schema").GetRawText());
         Assert.True(body.GetProperty("isCurrent").GetBoolean());
         Assert.Equal(JsonValueKind.Null, body.GetProperty("publishedBy").ValueKind);
     }
@@ -122,7 +126,7 @@ public sealed class PairReadTests : IDisposable
         var missingResponse = await alice.PostJsonAsync("/proposals/get", new { proposalId = missing });
         await foreignResponse.AssertStatusAsync(HttpStatusCode.NotFound);
         await missingResponse.AssertStatusAsync(HttpStatusCode.NotFound);
-        Assert.Equal(await missingResponse.Content.ReadAsStringAsync(), await foreignResponse.Content.ReadAsStringAsync());
+        Assert.Equal(await missingResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), await foreignResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         var noVersion = await alice.PostJsonAsync("/versions/get", new { configId = "checkout", environment = "dev", number = 3 });
         await noVersion.AssertStatusAsync(HttpStatusCode.NotFound);
@@ -180,7 +184,10 @@ public sealed class PairReadTests : IDisposable
     {
         var client = host.ServiceClient("checkout-dev-app");
         foreach (var path in PairOperations)
+        {
             await (await client.PostJsonAsync(path, Http.Pair("checkout", "dev"))).AssertStatusAsync(HttpStatusCode.Forbidden);
+        }
+
         await (await client.PostJsonAsync("/versions/get", new { configId = "checkout", environment = "dev", number = 1 }))
             .AssertStatusAsync(HttpStatusCode.Forbidden);
         await (await client.PostJsonAsync("/proposals/get", new { proposalId = 1 })).AssertStatusAsync(HttpStatusCode.Forbidden);

@@ -1,7 +1,4 @@
-using System.Collections.Concurrent;
-using System.Net;
 using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Json;
 using ConfigRelease.Api.Storage;
 using Microsoft.AspNetCore.Hosting;
@@ -30,7 +27,8 @@ public sealed class TestHost : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
-        builder.UseSetting("ConnectionStrings:Default", $"Data Source={DbPath};Foreign Keys=True;Default Timeout=2");
+        // Внешние ключи и время ожидания записи сервер задаёт сам, поэтому в строке только путь.
+        builder.UseSetting("ConnectionStrings:Default", $"Data Source={DbPath}");
         // Переменные окружения разработчика не должны влиять на тесты: данные создаёт сам тест.
         builder.UseSetting("CONFIGRELEASE_SEED", "false");
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
@@ -90,7 +88,7 @@ public sealed class TestHost : WebApplicationFactory<Program>
             db.History.Add(new HistoryEntry
             {
                 ConfigId = config, EnvId = envId, ProposalId = proposal.Id, ActorId = authorId,
-                CreatedAt = DateTime.UtcNow, EventType = EventTypes.ProposalSubmitted,
+                CreatedAt = DateTime.UtcNow, EventType = EventTypes.kProposalSubmitted,
                 DetailsJson = $$"""{"proposalId":{{proposal.Id}},"changes":{{changesJson}}}""",
             });
             db.SaveChanges();
@@ -102,7 +100,10 @@ public sealed class TestHost : WebApplicationFactory<Program>
     {
         var client = CreateClient();
         if (token is not null)
+        {
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
         return client;
     }
 
@@ -114,62 +115,14 @@ public sealed class TestHost : WebApplicationFactory<Program>
     {
         base.Dispose(disposing);
         if (!disposing)
+        {
             return;
+        }
+
         SqliteConnection.ClearAllPools();
         foreach (var suffix in new[] { "", "-wal", "-shm" })
+        {
             File.Delete(DbPath + suffix);
-    }
-}
-
-public static class Http
-{
-    public static Task<HttpResponseMessage> PostJsonAsync(this HttpClient client, string path, object body) =>
-        client.PostRawAsync(path, JsonSerializer.Serialize(body));
-
-    public static Task<HttpResponseMessage> PostRawAsync(
-        this HttpClient client, string path, string body, string contentType = "application/json") =>
-        client.PostAsync(path, new StringContent(body, Encoding.UTF8, MediaTypeHeaderValue.Parse(contentType)));
-
-    public static async Task<JsonElement> JsonAsync(this HttpResponseMessage response)
-    {
-        var text = await response.Content.ReadAsStringAsync();
-        using var document = JsonDocument.Parse(text);
-        return document.RootElement.Clone();
-    }
-
-    public static async Task<string> ErrorCodeAsync(this HttpResponseMessage response) =>
-        (await response.JsonAsync()).GetProperty("code").GetString()!;
-
-    public static async Task AssertStatusAsync(this HttpResponseMessage response, HttpStatusCode expected)
-    {
-        if (response.StatusCode != expected)
-            Assert.Fail($"{response.RequestMessage?.RequestUri?.AbsolutePath}: expected {(int)expected}, got {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
-    }
-
-    public static object Pair(string config, string env) => new { configId = config, environment = env };
-}
-
-/// <summary>Собирает все сообщения журнала сервера.</summary>
-public sealed class LogCollector : ILoggerProvider
-{
-    private readonly ConcurrentQueue<string> messages = new();
-
-    public IEnumerable<string> Messages => messages;
-
-    public ILogger CreateLogger(string categoryName) => new Collector(this, categoryName);
-
-    public void Dispose()
-    {
-    }
-
-    private sealed class Collector(LogCollector owner, string category) : ILogger
-    {
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter) =>
-            owner.messages.Enqueue($"{category}: {formatter(state, exception)}");
+        }
     }
 }

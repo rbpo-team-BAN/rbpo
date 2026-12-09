@@ -12,12 +12,16 @@ var builder = WebApplication.CreateBuilder(args);
 // Заголовок Server не раскрывает веб-сервер.
 builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 
-// Внешние ключи на каждом соединении (RFC 0001, раздел 2). EF Core включает их и сам; здесь правило записано явно,
-// чтобы оно не зависело от строки подключения, заданной при развёртывании.
+// Для любой строки подключения, в том числе заданной при развёртывании:
+// внешние ключи на каждом соединении (EF Core включает их и сам, здесь правило записано явно);
+// команда ждёт право записи не дольше kWriteWaitSeconds, потом отвечает 503 (D-02).
+// Без этого SQLite ждал бы 30 секунд по умолчанию.
+const int kWriteWaitSeconds = 5;
 var connectionString = new SqliteConnectionStringBuilder(
-    builder.Configuration.GetConnectionString("Default") ?? DatabaseStartup.DefaultConnectionString)
+    builder.Configuration.GetConnectionString("Default") ?? DatabaseStartup.kDefaultConnectionString)
 {
     ForeignKeys = true,
+    DefaultTimeout = kWriteWaitSeconds,
 }.ToString();
 builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite(connectionString));
 builder.Services.AddSingleton(TimeProvider.System);
@@ -27,8 +31,8 @@ builder.Services.AddScoped<Access>();
 // значение Authorization заменяется на [Redacted] (D-01).
 builder.Services.AddHttpLogging(_ => { });
 
-builder.Services.AddAuthentication(BearerTokenHandler.SchemeName)
-    .AddScheme<AuthenticationSchemeOptions, BearerTokenHandler>(BearerTokenHandler.SchemeName, null);
+builder.Services.AddAuthentication(BearerTokenHandler.kSchemeName)
+    .AddScheme<AuthenticationSchemeOptions, BearerTokenHandler>(BearerTokenHandler.kSchemeName, null);
 
 // Вход нужен для всех адресов, кроме явно открытых. Открыт только /health (SR-01).
 builder.Services.AddAuthorizationBuilder()
@@ -72,7 +76,9 @@ app.MapConsumerEndpoints();
 
 // Описание API для DAST и разработки: /openapi/v1.json, тоже только с токеном.
 if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("CONFIGRELEASE_OPENAPI"))
+{
     app.MapOpenApi();
+}
 
 app.Run();
 

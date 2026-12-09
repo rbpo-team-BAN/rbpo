@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using ConfigRelease.Api.Auth;
 using ConfigRelease.Api.Http;
 using ConfigRelease.Api.Storage;
@@ -23,22 +22,30 @@ public static class ConsumerEndpoints
     }
 
     private static async Task<IResult> GetCurrent(
-        HttpRequest request, ClaimsPrincipal user, Access access, AppDbContext db, CancellationToken ct)
+        HttpRequest request, Access access, AppDbContext db, CancellationToken ct)
     {
         var (body, error) = await JsonBody.ReadAsync(request, ct);
         if (body is null)
+        {
             return error!;
+        }
+
         if (!PairKey.TryRead(body, out var key, out error) ||
             !body.TryGetOptionalBool("includeSchema", out var includeSchema, out error))
+        {
             return error!;
+        }
 
-        var pair = await access.FindClientPairAsync(user.GetSender().Id, key.ConfigId, key.Env, ct);
+        var pair = await access.FindClientPairAsync(request.HttpContext.GetSender().Id, key.ConfigId, key.Env, ct);
         if (pair is null)
+        {
             return ApiErrors.Forbidden();
+        }
 
-        var version = await db.CurrentPublications.AsNoTracking()
+        var version = await db.CurrentPublications
             .Where(c => c.EnvId == pair.Id)
             .Join(db.Versions, c => new { c.EnvId, Number = c.VersionNumber }, v => new { v.EnvId, v.Number }, (c, v) => v)
+            .AsNoTracking()
             .SingleAsync(ct);
 
         var values = Mapping.ParseJson(version.ValuesJson);

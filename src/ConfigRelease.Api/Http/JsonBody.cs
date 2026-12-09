@@ -1,5 +1,4 @@
 using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Json;
 using System.Text.Unicode;
 
@@ -15,11 +14,11 @@ namespace ConfigRelease.Api.Http;
 /// </summary>
 public sealed class JsonBody
 {
-    public const int MaxBytes = 16_384;
-    public const int MaxDepth = 8;
+    public const int kMaxBytes = 16_384;
+    public const int kMaxDepth = 8;
 
-    /// <summary>Наибольший ID, который JavaScript читает точно: 2^53 - 1 (RFC 0001, раздел 3).</summary>
-    public const long MaxId = 9_007_199_254_740_991;
+    /// <summary>Наибольший ID, который JavaScript читает точно: 2^53 - 1.</summary>
+    public const long kMaxId = 9_007_199_254_740_991;
 
     private readonly JsonElement root;
 
@@ -29,26 +28,38 @@ public sealed class JsonBody
     public static async Task<(JsonBody? Body, IResult? Error)> ReadAsync(HttpRequest request, CancellationToken ct)
     {
         if (!IsJsonContentType(request.ContentType))
+        {
             return (null, ApiErrors.UnsupportedMediaType());
-        if (request.ContentLength > MaxBytes)
-            return (null, ApiErrors.PayloadTooLarge());
+        }
 
-        var buffer = new byte[MaxBytes + 1];
+        if (request.ContentLength > kMaxBytes)
+        {
+            return (null, ApiErrors.PayloadTooLarge());
+        }
+
+        var buffer = new byte[kMaxBytes + 1];
         var length = 0;
         while (length < buffer.Length)
         {
             var read = await request.Body.ReadAsync(buffer.AsMemory(length), ct);
             if (read == 0)
+            {
                 break;
+            }
+
             length += read;
         }
-        if (length > MaxBytes)
+        if (length > kMaxBytes)
+        {
             return (null, ApiErrors.PayloadTooLarge());
+        }
 
         var bytes = buffer.AsMemory(0, length);
         var structureError = CheckStructure(bytes.Span);
         if (structureError is not null)
+        {
             return (null, structureError);
+        }
 
         using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 64 });
         return (new JsonBody(document.RootElement.Clone()), null);
@@ -57,9 +68,15 @@ public sealed class JsonBody
     private static bool IsJsonContentType(string? contentType)
     {
         if (!MediaTypeHeaderValue.TryParse(contentType, out var parsed))
+        {
             return false;
+        }
+
         if (!string.Equals(parsed.MediaType, "application/json", StringComparison.OrdinalIgnoreCase))
+        {
             return false;
+        }
+
         return parsed.CharSet is null || string.Equals(parsed.CharSet.Trim('"'), "utf-8", StringComparison.OrdinalIgnoreCase);
     }
 
@@ -67,7 +84,9 @@ public sealed class JsonBody
     private static IResult? CheckStructure(ReadOnlySpan<byte> bytes)
     {
         if (!Utf8.IsValid(bytes))
+        {
             return ApiErrors.BadRequest("invalid_encoding");
+        }
 
         // Комментарии и завершающие запятые запрещены настройками по умолчанию.
         // Данные после корневого значения reader отклоняет сам (isFinalBlock: true).
@@ -83,9 +102,14 @@ public sealed class JsonBody
         try
         {
             if (!reader.Read())
+            {
                 return ApiErrors.BadRequest("invalid_json");
+            }
+
             if (reader.TokenType != JsonTokenType.StartObject)
+            {
                 return ApiErrors.BadRequest("invalid_body");
+            }
 
             do
             {
@@ -93,8 +117,11 @@ public sealed class JsonBody
                 {
                     case JsonTokenType.StartObject:
                     case JsonTokenType.StartArray:
-                        if (scopes.Count + 1 > MaxDepth)
+                        if (scopes.Count + 1 > kMaxDepth)
+                        {
                             return ApiErrors.BadRequest("too_deep");
+                        }
+
                         scopes.Push(reader.TokenType == JsonTokenType.StartObject
                             ? new HashSet<string>(StringComparer.Ordinal)
                             : null);
@@ -107,7 +134,10 @@ public sealed class JsonBody
                         // Имена сравниваются после декодирования JSON-строк: "a" и "a" - одно имя.
                         var name = reader.GetString()!;
                         if (!scopes.Peek()!.Add(name))
+                        {
                             return ApiErrors.BadRequest("duplicate_key", name);
+                        }
+
                         break;
                 }
             } while (reader.Read());
@@ -168,7 +198,7 @@ public sealed class JsonBody
         value = 0;
         error = null;
         if (root.TryGetProperty(name, out var element) && element.ValueKind == JsonValueKind.Number &&
-            IsPlainInteger(element) && element.TryGetInt64(out var number) && number is > 0 and <= MaxId)
+            IsPlainInteger(element) && element.TryGetInt64(out var number) && number is > 0 and <= kMaxId)
         {
             value = number;
             return true;
@@ -198,7 +228,10 @@ public sealed class JsonBody
         value = false;
         error = null;
         if (!root.TryGetProperty(name, out var element))
+        {
             return true;
+        }
+
         if (element.ValueKind is JsonValueKind.True or JsonValueKind.False)
         {
             value = element.GetBoolean();
@@ -213,19 +246,5 @@ public sealed class JsonBody
     {
         var raw = element.GetRawText();
         return raw.AsSpan().IndexOfAny('.', 'e', 'E') < 0;
-    }
-}
-
-/// <summary>Пара «конфигурация + окружение» из тела запроса (Pair в RFC 0001).</summary>
-public readonly record struct PairKey(string ConfigId, Storage.Env Env)
-{
-    public static bool TryRead(JsonBody body, out PairKey pair, out IResult? error)
-    {
-        pair = default;
-        if (!body.TryGetString("configId", out var configId, out error) ||
-            !body.TryGetEnvironment(out var env, out error))
-            return false;
-        pair = new PairKey(configId, env);
-        return true;
     }
 }

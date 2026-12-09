@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using ConfigRelease.Api.Storage;
 
 namespace ConfigRelease.Tests;
 
@@ -57,7 +56,10 @@ public sealed class ApproverTests : IDisposable
         var response = await host.UserClient(login).PostJsonAsync("/approvers/list", new { configId = config });
         await response.AssertStatusAsync(allowed ? HttpStatusCode.OK : HttpStatusCode.Forbidden);
         if (!allowed)
+        {
             return;
+        }
+
         var expected = config == "checkout" ? new[] { "alice", "carol" } : ["dave"];
         Assert.Equal(expected, Logins(await response.JsonAsync()));
     }
@@ -170,7 +172,8 @@ public sealed class ApproverTests : IDisposable
         Assert.Equal(before, host.StateSnapshot());
     }
 
-    // D-02: если право записи занято дольше Default Timeout, команда отвечает 503 и ничего не меняет.
+    // D-02: если право записи занято, команда ждёт около 5 секунд и отвечает 503, ничего не меняя.
+    // Строка подключения теста время ожидания не задаёт: его задаёт сервер, иначе SQLite ждал бы 30 секунд.
     [Fact]
     public async Task Busy_database_returns_503()
     {
@@ -183,10 +186,13 @@ public sealed class ApproverTests : IDisposable
             await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         }
 
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         var response = await host.UserClient("admin").PostJsonAsync("/approvers/add",
             new { configId = "checkout", userId = host.UserId("bob") });
+        stopwatch.Stop();
         await response.AssertStatusAsync(HttpStatusCode.ServiceUnavailable);
         Assert.Equal("database_busy", await response.ErrorCodeAsync());
+        Assert.InRange(stopwatch.Elapsed, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(15));
 
         await using (var rollback = blocker.CreateCommand())
         {

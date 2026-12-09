@@ -4,10 +4,12 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace ConfigRelease.Api.Storage;
 
 /// <summary>
-/// Схема базы по RFC 0001, раздел 2. Связи заданы составными внешними ключами:
+/// Схема базы. Связи заданы составными внешними ключами:
 /// ссылка на версию, публикацию или предложение всегда включает ID пары,
 /// поэтому база сама не даст связать объект с версией чужой пары.
 /// Удаление по связям запрещено (Restrict): история и снимки не стираются (SR-05, SR-10).
+/// Навигационных свойств у сущностей нет: запросы явно соединяют таблицы,
+/// поэтому видно, какие данные читает каждая проверка прав.
 /// </summary>
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {

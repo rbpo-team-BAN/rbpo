@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ConfigRelease.Tests;
 
-/// <summary>Модель данных RFC 0001, раздел 2, начальные данные и запуск сервера.</summary>
+/// <summary>Ограничения базы, начальные данные и запуск сервера.</summary>
 public sealed class DatabaseTests : IDisposable
 {
     private readonly string directory = Path.Combine(Path.GetTempPath(), $"configrelease-start-{Guid.NewGuid():N}");
@@ -19,7 +19,9 @@ public sealed class DatabaseTests : IDisposable
     {
         SqliteConnection.ClearAllPools();
         if (Directory.Exists(directory))
+        {
             Directory.Delete(directory, recursive: true);
+        }
     }
 
     private WebApplicationFactory<Program> Start(bool seed) => new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
@@ -38,10 +40,12 @@ public sealed class DatabaseTests : IDisposable
         using (var first = Start(seed: true))
         {
             _ = first.Server;
-            var tokensPath = Path.Combine(directory, "data", DatabaseStartup.TokensFileName);
+            var tokensPath = Path.Combine(directory, "data", DatabaseStartup.kTokensFileName);
             Assert.True(File.Exists(tokensPath));
             if (!OperatingSystem.IsWindows())
+            {
                 Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(tokensPath));
+            }
 
             using var tokens = JsonDocument.Parse(await File.ReadAllTextAsync(tokensPath, TestContext.Current.CancellationToken));
             Assert.Equal(6, tokens.RootElement.GetProperty("users").EnumerateObject().Count());
@@ -54,14 +58,14 @@ public sealed class DatabaseTests : IDisposable
             await (await admin.PostJsonAsync("/approvers/add", new { configId = "payments", userId = 5 })).AssertStatusAsync(HttpStatusCode.OK);
         }
 
-        var stamp = File.GetLastWriteTimeUtc(Path.Combine(directory, "data", DatabaseStartup.TokensFileName));
+        var stamp = File.GetLastWriteTimeUtc(Path.Combine(directory, "data", DatabaseStartup.kTokensFileName));
         SqliteConnection.ClearAllPools();
 
         using var second = Start(seed: true);
         var client = second.CreateClient();
         client.DefaultRequestHeaders.Authorization = new("Bearer", aliceToken);
         await (await client.PostJsonAsync("/versions/list", Http.Pair("checkout", "prod"))).AssertStatusAsync(HttpStatusCode.OK);
-        Assert.Equal(stamp, File.GetLastWriteTimeUtc(Path.Combine(directory, "data", DatabaseStartup.TokensFileName)));
+        Assert.Equal(stamp, File.GetLastWriteTimeUtc(Path.Combine(directory, "data", DatabaseStartup.kTokensFileName)));
 
         using var scope = second.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -94,7 +98,7 @@ public sealed class DatabaseTests : IDisposable
         _ = host.Server;
         using var scope = host.Services.CreateScope();
         Assert.False(scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.Any());
-        Assert.False(File.Exists(Path.Combine(directory, "data", DatabaseStartup.TokensFileName)));
+        Assert.False(File.Exists(Path.Combine(directory, "data", DatabaseStartup.kTokensFileName)));
     }
 
     // Учебные данные: обе пары каждой конфигурации, версия 1 - текущая, отметки на все поля схемы.
@@ -157,7 +161,7 @@ public sealed class DatabaseTests : IDisposable
         Rejects(db => db.History.Add(new HistoryEntry
         {
             ConfigId = "checkout", EnvId = paymentsDev, ActorId = 1, CreatedAt = DateTime.UtcNow,
-            EventType = EventTypes.ProposalSubmitted, DetailsJson = "{}",
+            EventType = EventTypes.kProposalSubmitted, DetailsJson = "{}",
         }));
         // Неизвестный вид события и несуществующий исполнитель.
         Rejects(db => db.History.Add(new HistoryEntry
@@ -166,7 +170,7 @@ public sealed class DatabaseTests : IDisposable
         }));
         Rejects(db => db.History.Add(new HistoryEntry
         {
-            ConfigId = "checkout", ActorId = 999, CreatedAt = DateTime.UtcNow, EventType = EventTypes.ApproverAdded, DetailsJson = "{}",
+            ConfigId = "checkout", ActorId = 999, CreatedAt = DateTime.UtcNow, EventType = EventTypes.kApproverAdded, DetailsJson = "{}",
         }));
         // Удалить пользователя, на которого ссылается история, нельзя.
         host.AddProposal("checkout", Env.Dev, "bob");

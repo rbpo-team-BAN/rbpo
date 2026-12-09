@@ -321,9 +321,9 @@ flowchart LR
 
 **Как основные сценарии будут запускаться и проверяться при недоступности внешних сервисов:** локальный API и база с учебными данными. Проверки выполняются запросами от имени разных пользователей и сервисных клиентов. Для проверки доступа используются две конфигурации, оба окружения и несколько пользователей с разными правами.
 
-Что уже реализовано (ветка M3, по [RFC 0001](docs/rfcs/0001-configrelease-architecture.md)):
+Что уже реализовано:
 
-- база SQLite по модели данных RFC (раздел 2): таблицы, составные внешние ключи и CHECK-ограничения, миграция EF Core `InitialCreate`, применяется при запуске сервера;
+- база SQLite: таблицы, составные внешние ключи и CHECK-ограничения, миграция EF Core `InitialCreate`, применяется при запуске сервера;
 - учебные данные: две конфигурации (`checkout`, `payments`) в обоих окружениях, шесть пользователей с разными правами, три сервисных клиента ([SeedData.cs](src/ConfigRelease.Api/Storage/SeedData.cs));
 - вход по токену с хранением SHA-256 ([D-01](docs/design-decisions.md#d-01-отправитель-запроса-определяется-по-токену));
 - правила доступа в одном месте ([Access.cs](src/ConfigRelease.Api/Auth/Access.cs), [D-04](docs/design-decisions.md#d-04-права-и-данные-объекта-берутся-из-базы));
@@ -368,7 +368,7 @@ dotnet run --project .\src\ConfigRelease.Api\ConfigRelease.Api.csproj --no-launc
 | Переменная | Значение |
 | --- | --- |
 | `CONFIGRELEASE_SEED=true` | записать учебные данные в пустую базу |
-| `ConnectionStrings__Default` | другая строка подключения SQLite; по умолчанию `Data Source=data/configrelease.db;Foreign Keys=True;Default Timeout=5` |
+| `ConnectionStrings__Default` | другая строка подключения SQLite; по умолчанию `Data Source=data/configrelease.db`. Внешние ключи и ожидание права записи 5 секунд (потом ответ 503) сервер задаёт сам для любой строки |
 | `CONFIGRELEASE_OPENAPI=true` | открыть описание API `GET /openapi/v1.json` (тоже только с токеном); в окружении Development открыто всегда |
 
 ### Проверка запросами

@@ -72,7 +72,10 @@ public sealed class Access(AppDbContext db)
     public async Task<bool> CanViewApproversAsync(long userId, string configId, CancellationToken ct)
     {
         if (!await db.Configs.AnyAsync(c => c.Id == configId, ct))
+        {
             return false;
+        }
+
         return await IsAdminAsync(userId, ct)
                || await db.Editors.AnyAsync(e => e.ConfigId == configId && e.UserId == userId, ct)
                || await db.ProdApprovers.AnyAsync(a => a.ConfigId == configId && a.UserId == userId, ct);
@@ -87,28 +90,4 @@ public sealed class Access(AppDbContext db)
             .Where(p => p.ConfigId == configId && p.Env == env &&
                         db.ClientAccess.Any(a => a.EnvId == p.Id && a.ServiceClientId == clientId))
             .SingleOrDefaultAsync(ct);
-}
-
-/// <summary>
-/// O1–O9 и O11 разрешены только людям, O10 - только сервисным клиентам (D-04, SR-08 п. 2–3).
-/// Неверный вид отправителя - 403 до чтения тела запроса.
-/// </summary>
-public sealed class SenderKindFilter(SenderKind required) : IEndpointFilter
-{
-    public ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
-    {
-        var sender = context.HttpContext.User.GetSender();
-        return sender.Kind == required
-            ? next(context)
-            : ValueTask.FromResult<object?>(Http.ApiErrors.Forbidden());
-    }
-}
-
-public static class SenderKindFilterExtensions
-{
-    public static TBuilder ForUsers<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
-        builder.AddEndpointFilter(new SenderKindFilter(SenderKind.User));
-
-    public static TBuilder ForServiceClients<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
-        builder.AddEndpointFilter(new SenderKindFilter(SenderKind.ServiceClient));
 }
