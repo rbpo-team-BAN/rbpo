@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ConfigRelease.Api/ConfigRelease.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ConfigRelease.Tests/ConfigRelease.Tests.csproj" />
+  </Folder>
+</Solution>

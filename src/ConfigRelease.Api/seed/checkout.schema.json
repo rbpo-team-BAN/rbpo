@@ -1,0 +1,10 @@
+{
+  "fields": {
+    "logLevel": { "type": "string", "required": true, "allowed": ["Debug", "Information", "Warning", "Error"] },
+    "requestTimeoutSeconds": { "type": "int", "required": true, "min": 1, "max": 120 },
+    "retryCount": { "type": "int", "required": true, "min": 0, "max": 10 },
+    "newCheckoutEnabled": { "type": "bool", "required": true },
+    "bannerText": { "type": "string", "required": false, "nullable": true }
+  },
+  "rules": []
+}
