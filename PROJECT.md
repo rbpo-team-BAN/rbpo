@@ -321,55 +321,89 @@ flowchart LR
 
 **Как основные сценарии будут запускаться и проверяться при недоступности внешних сервисов:** локальный API и база с учебными данными. Проверки выполняются запросами от имени разных пользователей и сервисных клиентов. Для проверки доступа используются две конфигурации, оба окружения и несколько пользователей с разными правами.
 
-Что уже реализовано: минимальный ASP.NET Core API с `GET /health`. Хранилище, аутентификация, проверка JSON и предметные операции пока планируются. Инструкция запуска технической основы приведена ниже.
+Что уже реализовано (ветка M3, по [RFC 0001](docs/rfcs/0001-configrelease-architecture.md)):
+
+- база SQLite по модели данных RFC (раздел 2): таблицы, составные внешние ключи и CHECK-ограничения, миграция EF Core `InitialCreate`, применяется при запуске сервера;
+- учебные данные: две конфигурации (`checkout`, `payments`) в обоих окружениях, шесть пользователей с разными правами, три сервисных клиента ([SeedData.cs](src/ConfigRelease.Api/Storage/SeedData.cs));
+- вход по токену с хранением SHA-256 ([D-01](docs/design-decisions.md#d-01-отправитель-запроса-определяется-по-токену));
+- правила доступа в одном месте ([Access.cs](src/ConfigRelease.Api/Auth/Access.cs), [D-04](docs/design-decisions.md#d-04-права-и-данные-объекта-берутся-из-базы));
+- общее чтение JSON-тела по шагам 1-2 [D-03](docs/design-decisions.md#d-03-json-проверяется-до-построения-данных-и-по-схеме-конфигурации): Content-Type, 16 384 байта, UTF-8, повтор ключа, глубина 8 ([JsonBody.cs](src/ConfigRelease.Api/Http/JsonBody.cs));
+- команда в одной транзакции `BEGIN IMMEDIATE` с ответом 503 при занятой базе ([WriteTransaction.cs](src/ConfigRelease.Api/Storage/WriteTransaction.cs), [D-02](docs/design-decisions.md#d-02-команды-меняют-состояние-и-историю-атомарно));
+- операции O1-O3, O7-O9, O10 и `GET /health`;
+- тесты [tests/ConfigRelease.Tests](tests/ConfigRelease.Tests).
+
+Операции предложений O4, O5, O6, O11 и валидатор схемы (D-03, шаги 3-4) делаются отдельно и используют модель данных, `Access`, `JsonBody`, `WriteTransaction` и `HistoryLog`.
 
 ## 10. Локальный запуск
 
-Требования к окружению: стабильный .NET SDK 10.0, начиная с 10.0.100. Версия SDK выбирается согласно `global.json`.
+Требования к окружению: стабильный .NET SDK 10.0, начиная с 10.0.100. Версия SDK выбирается согласно `global.json`. Пакеты NuGet восстанавливаются с nuget.org (`NuGet.Config`). Внешние сервисы не нужны. Команды выполняются из корня репозитория.
 
-Команды выполняются из корня репозитория. Для текущего запуска не нужны база данных, учётные данные или внешние сервисы; сторонних NuGet-пакетов нет. Сервер слушает `127.0.0.1:5080`; порт должен быть свободен. Остановка - `Ctrl+C`.
-
-### Windows / PowerShell
-
-Если SDK распакован в `.dotnet` в корне репозитория, команды выберут его; иначе используется системный `dotnet`. Локальный SDK не хранится в Git.
-
-```powershell
-$dotnetPath = if (Test-Path -LiteralPath '.\.dotnet\dotnet.exe') { '.\.dotnet\dotnet.exe' } else { 'dotnet' }
-& $dotnetPath --version
-& $dotnetPath restore .\src\ConfigRelease.Api\ConfigRelease.Api.csproj --configfile .\NuGet.Config
-& $dotnetPath build .\src\ConfigRelease.Api\ConfigRelease.Api.csproj --no-restore
-& $dotnetPath run --project .\src\ConfigRelease.Api\ConfigRelease.Api.csproj --no-build --no-launch-profile --urls http://127.0.0.1:5080
-```
-
-В другом окне PowerShell:
-
-```powershell
-$healthResponse = Invoke-WebRequest -Uri 'http://127.0.0.1:5080/health'
-$healthResponse.StatusCode
-$healthResponse.Content
-```
-
-### Linux / macOS
-
-При установленном .NET SDK 10.0:
+### Сборка и тесты
 
 ```sh
-dotnet --version
-dotnet restore src/ConfigRelease.Api/ConfigRelease.Api.csproj --configfile NuGet.Config
-dotnet build src/ConfigRelease.Api/ConfigRelease.Api.csproj --no-restore
-dotnet run --project src/ConfigRelease.Api/ConfigRelease.Api.csproj --no-build --no-launch-profile --urls http://127.0.0.1:5080
+dotnet restore ConfigRelease.slnx --configfile NuGet.Config
+dotnet build ConfigRelease.slnx --no-restore
+dotnet test --solution ConfigRelease.slnx --no-build
 ```
 
-В другом терминале:
+Ожидаемый результат: `Test run summary: Passed!`, `failed: 0`. Тесты сами создают временную базу, учебные данные и токены и удаляют базу после себя.
+
+### Запуск сервера
+
+Linux / macOS:
 
 ```sh
+CONFIGRELEASE_SEED=true dotnet run --project src/ConfigRelease.Api/ConfigRelease.Api.csproj --no-launch-profile --urls http://127.0.0.1:5080
+```
+
+Windows / PowerShell:
+
+```powershell
+$env:CONFIGRELEASE_SEED = 'true'
+dotnet run --project .\src\ConfigRelease.Api\ConfigRelease.Api.csproj --no-launch-profile --urls http://127.0.0.1:5080
+```
+
+Сервер слушает `127.0.0.1:5080`, остановка - `Ctrl+C`. База создаётся в `data/configrelease.db` относительно рабочего каталога сервера; `dotnet run --project` запускает сервер из каталога проекта, поэтому это `src/ConfigRelease.Api/data/`. Если база пуста и `CONFIGRELEASE_SEED=true`, сервер записывает учебные данные, а токены - в `data/seed-tokens.json` рядом с базой (права `0600` на Linux/macOS). Повторный запуск с непустой базой данные не меняет. Чтобы начать заново, остановите сервер и удалите папку `data/`. Она исключена из Git.
+
+| Переменная | Значение |
+| --- | --- |
+| `CONFIGRELEASE_SEED=true` | записать учебные данные в пустую базу |
+| `ConnectionStrings__Default` | другая строка подключения SQLite; по умолчанию `Data Source=data/configrelease.db;Foreign Keys=True;Default Timeout=5` |
+| `CONFIGRELEASE_OPENAPI=true` | открыть описание API `GET /openapi/v1.json` (тоже только с токеном); в окружении Development открыто всегда |
+
+### Проверка запросами
+
+В другом терминале (Linux / macOS, нужен `python3` для чтения токена):
+
+```sh
+TOKENS=src/ConfigRelease.Api/data/seed-tokens.json
+BOB=$(python3 -c "import json;print(json.load(open('$TOKENS'))['users']['bob'])")
+APP=$(python3 -c "import json;print(json.load(open('$TOKENS'))['serviceClients']['checkout-prod-app'])")
+
 curl -i http://127.0.0.1:5080/health
+curl -s -X POST http://127.0.0.1:5080/versions/list -H 'Content-Type: application/json' -d '{"configId":"checkout","environment":"dev"}'
+curl -s -X POST http://127.0.0.1:5080/versions/list -H "Authorization: Bearer $BOB" -H 'Content-Type: application/json' -d '{"configId":"checkout","environment":"dev"}'
+curl -s -X POST http://127.0.0.1:5080/versions/list -H "Authorization: Bearer $BOB" -H 'Content-Type: application/json' -d '{"configId":"payments","environment":"dev"}'
+curl -s -X POST http://127.0.0.1:5080/consumer/configs/current -H "Authorization: Bearer $APP" -H 'Content-Type: application/json' -d '{"configId":"checkout","environment":"prod"}'
 ```
 
-Ожидаемый результат: HTTP `200 OK`, тип ответа `application/json` и тело:
+Ожидаемые ответы по порядку: `200` с `{"status":"ok","service":"ConfigRelease"}`; `{"code":"unauthorized"}` (401); список с версией 1; `{"code":"forbidden"}` (403, bob не редактор payments); значения текущей публикации checkout в prod.
 
-```json
-{"status":"ok","service":"ConfigRelease"}
-```
+Учебные пользователи:
 
-Запуск проверен на Windows; отдельная проверка на Linux/macOS пока не выполнялась.
+| Логин | Назначения |
+| --- | --- |
+| `alice` | редактор checkout, апрувер prod checkout |
+| `bob` | редактор checkout |
+| `carol` | апрувер prod checkout (не редактор) |
+| `dave` | редактор payments, апрувер prod payments |
+| `erin` | редактор payments |
+| `admin` | администратор, без назначений на конфигурации |
+
+Сервисные клиенты: `checkout-dev-app` - (checkout, dev), `checkout-prod-app` - (checkout, prod), `payments-prod-app` - (payments, prod).
+
+### Порядок проверок запроса
+
+Сервер отвечает на первое нарушение в таком порядке: `401` - нет действительного токена; `403` - неверный вид отправителя (человек вызывает O10 или сервисный клиент - остальные операции), а для O7 (список пользователей), O8 и O9 - не администратор; `415`, `413`, `400` - тело запроса (D-03, шаги 1-2); `403` - нет прав на пару или конфигурацию, в том числе несуществующую; `404` - объекта нет в доступной паре. Пара передаётся в теле, поэтому права на неё проверяются только после чтения тела.
+
+Запуск и тесты проверены на Linux (.NET SDK 10.0.115).
