@@ -1,0 +1,9 @@
+{
+  "fields": {
+    "minPoolSize": { "type": "int", "required": true, "min": 0 },
+    "maxPoolSize": { "type": "int", "required": true, "min": 1 },
+    "connectTimeoutMs": { "type": "int", "required": false, "min": 100, "max": 60000 },
+    "feePercent": { "type": "number", "required": true, "min": 0, "max": 100 }
+  },
+  "rules": [{ "lessOrEqual": ["minPoolSize", "maxPoolSize"] }]
+}

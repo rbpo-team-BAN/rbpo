@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Unicode;
 
 namespace ConfigRelease.Api.Http;
@@ -10,31 +12,36 @@ namespace ConfigRelease.Api.Http;
 ///    и по фактически прочитанным байтам, чтение прекращается на 16 385-м байте (иначе 413).
 /// 2. Корректный UTF-8; один JSON-объект без комментариев, завершающих запятых и данных после него;
 ///    без повтора имени в одном объекте; не глубже 8 уровней, корень - первый (иначе 400).
-/// Только после этого строится JsonDocument и читаются поля.
+/// 3. Только после этого тело привязывается к записи запроса TRequest: обязательные поля есть,
+///    типы точные (строка "5" не число, 5.0 не целое), затем TRequest.InvalidField() проверяет значения.
+/// Лишние поля тела игнорируются: модель запроса состоит только из своих полей (D-04).
 /// </summary>
-public sealed class JsonBody
+public static class JsonBody
 {
     public const int kMaxBytes = 16_384;
     public const int kMaxDepth = 8;
 
-    /// <summary>Наибольший ID, который JavaScript читает точно: 2^53 - 1.</summary>
-    public const long kMaxId = 9_007_199_254_740_991;
+    private static readonly JsonSerializerOptions BindOptions = new(JsonSerializerDefaults.Web)
+    {
+        NumberHandling = JsonNumberHandling.Strict,
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true,
+    };
 
-    private readonly JsonElement root;
+    private static readonly ConcurrentDictionary<Type, string[]> RequiredFields = new();
 
-    private JsonBody(JsonElement root) => this.root = root;
-
-    /// <summary>Читает и проверяет тело. Возвращает либо тело, либо готовый ответ об ошибке.</summary>
-    public static async Task<(JsonBody? Body, IResult? Error)> ReadAsync(HttpRequest request, CancellationToken ct)
+    /// <summary>Читает, проверяет и привязывает тело. Возвращает либо запрос, либо готовый ответ об ошибке.</summary>
+    public static async Task<(TRequest? Request, IResult? Error)> ReadAsync<TRequest>(HttpRequest request, CancellationToken ct)
+        where TRequest : class, IRequestBody
     {
         if (!IsJsonContentType(request.ContentType))
         {
-            return (null, ApiErrors.UnsupportedMediaType());
+            return (default, ApiErrors.UnsupportedMediaType());
         }
 
         if (request.ContentLength > kMaxBytes)
         {
-            return (null, ApiErrors.PayloadTooLarge());
+            return (default, ApiErrors.PayloadTooLarge());
         }
 
         var buffer = new byte[kMaxBytes + 1];
@@ -51,18 +58,66 @@ public sealed class JsonBody
         }
         if (length > kMaxBytes)
         {
-            return (null, ApiErrors.PayloadTooLarge());
+            return (default, ApiErrors.PayloadTooLarge());
         }
 
         var bytes = buffer.AsMemory(0, length);
         var structureError = CheckStructure(bytes.Span);
         if (structureError is not null)
         {
-            return (null, structureError);
+            return (default, structureError);
         }
 
-        using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 64 });
-        return (new JsonBody(document.RootElement.Clone()), null);
+        return Bind<TRequest>(bytes);
+    }
+
+    /// <summary>Шаг 3: привязка проверенного тела к записи запроса.</summary>
+    private static (TRequest? Request, IResult? Error) Bind<TRequest>(ReadOnlyMemory<byte> bytes)
+        where TRequest : class, IRequestBody
+    {
+        using (var document = JsonDocument.Parse(bytes))
+        {
+            // Отсутствующее обязательное поле называем по имени: сериализатор сообщил бы только тип.
+            foreach (var field in RequiredFieldsOf(typeof(TRequest)))
+            {
+                if (!document.RootElement.TryGetProperty(field, out _))
+                {
+                    return (default, ApiErrors.BadRequest("invalid_body", field));
+                }
+            }
+        }
+
+        TRequest? value;
+        try
+        {
+            value = JsonSerializer.Deserialize<TRequest>(bytes.Span, BindOptions);
+        }
+        catch (JsonException e)
+        {
+            // Path вида "$.configId" указывает поле с неверным типом или null.
+            var field = e.Path is { Length: > 2 } path && path.StartsWith("$.", StringComparison.Ordinal) ? path.Substring(2) : null;
+            return (default, ApiErrors.BadRequest("invalid_body", field));
+        }
+
+        if (value is null)
+        {
+            return (default, ApiErrors.BadRequest("invalid_body"));
+        }
+
+        var invalid = value.InvalidField();
+        return invalid is null ? (value, null) : (default, ApiErrors.BadRequest("invalid_body", invalid));
+    }
+
+    /// <summary>Поля основного конструктора записи без значения по умолчанию, в camelCase.</summary>
+    private static string[] RequiredFieldsOf(Type type)
+    {
+        return RequiredFields.GetOrAdd(type, t => t.GetConstructors()
+            .OrderByDescending(c => c.GetParameters().Length)
+            .First()
+            .GetParameters()
+            .Where(p => !p.HasDefaultValue)
+            .Select(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name!))
+            .ToArray());
     }
 
     private static bool IsJsonContentType(string? contentType)
@@ -152,99 +207,5 @@ public sealed class JsonBody
         }
 
         return null;
-    }
-
-    public JsonElement Root => root;
-
-    /// <summary>Обязательная непустая строка.</summary>
-    public bool TryGetString(string name, out string value, out IResult? error)
-    {
-        value = "";
-        error = null;
-        if (root.TryGetProperty(name, out var element) && element.ValueKind == JsonValueKind.String &&
-            element.GetString() is { Length: > 0 } text)
-        {
-            value = text;
-            return true;
-        }
-        error = ApiErrors.BadRequest("invalid_body", name);
-        return false;
-    }
-
-    /// <summary>Обязательное поле environment: "dev" или "prod".</summary>
-    public bool TryGetEnvironment(out Storage.Env env, out IResult? error)
-    {
-        env = Storage.Env.Dev;
-        error = null;
-        if (root.TryGetProperty("environment", out var element) && element.ValueKind == JsonValueKind.String)
-        {
-            switch (element.GetString())
-            {
-                case "dev":
-                    env = Storage.Env.Dev;
-                    return true;
-                case "prod":
-                    env = Storage.Env.Prod;
-                    return true;
-            }
-        }
-        error = ApiErrors.BadRequest("invalid_body", "environment");
-        return false;
-    }
-
-    /// <summary>Обязательный положительный целый ID не больше 2^53 - 1. Строка "5" и 5.0 не принимаются.</summary>
-    public bool TryGetId(string name, out long value, out IResult? error)
-    {
-        value = 0;
-        error = null;
-        if (root.TryGetProperty(name, out var element) && element.ValueKind == JsonValueKind.Number &&
-            IsPlainInteger(element) && element.TryGetInt64(out var number) && number is > 0 and <= kMaxId)
-        {
-            value = number;
-            return true;
-        }
-        error = ApiErrors.BadRequest("invalid_body", name);
-        return false;
-    }
-
-    /// <summary>Обязательный положительный номер версии (int32).</summary>
-    public bool TryGetVersionNumber(string name, out int value, out IResult? error)
-    {
-        value = 0;
-        error = null;
-        if (root.TryGetProperty(name, out var element) && element.ValueKind == JsonValueKind.Number &&
-            IsPlainInteger(element) && element.TryGetInt32(out var number) && number > 0)
-        {
-            value = number;
-            return true;
-        }
-        error = ApiErrors.BadRequest("invalid_body", name);
-        return false;
-    }
-
-    /// <summary>Необязательное логическое поле: отсутствует - false.</summary>
-    public bool TryGetOptionalBool(string name, out bool value, out IResult? error)
-    {
-        value = false;
-        error = null;
-        if (!root.TryGetProperty(name, out var element))
-        {
-            return true;
-        }
-
-        if (element.ValueKind is JsonValueKind.True or JsonValueKind.False)
-        {
-            value = element.GetBoolean();
-            return true;
-        }
-        error = ApiErrors.BadRequest("invalid_body", name);
-        return false;
-    }
-
-    // 5.0 и 5e0 - числа, но не записи целого ID.
-    private static bool IsPlainInteger(JsonElement element)
-    {
-        var raw = element.GetRawText();
-        return raw.AsSpan().IndexOfAny('.', 'e', 'E') < 0;
     }
 }

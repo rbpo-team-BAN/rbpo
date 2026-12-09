@@ -35,7 +35,7 @@ public sealed class ConsumerTests : IDisposable
         var body = await response.JsonAsync();
         Assert.Equal(["number", "schema", "values"], body.EnumerateObject().Select(p => p.Name).ToList());
         Assert.Equal(1, body.GetProperty("number").GetInt32());
-        Assert.Equal(SeedData.kPaymentsSchema.Trim(), body.GetProperty("schema").GetRawText());
+        Assert.Equal(SeedData.LoadSchemaJson(SeedData.DefaultDirectory, "payments"), body.GetProperty("schema").GetRawText());
         // Типы значений сохраняются: 1.25 - число, отсутствующий необязательный ключ не появляется.
         Assert.Equal("""{"minPoolSize":5,"maxPoolSize":10,"feePercent":1.25}""", body.GetProperty("values").GetRawText());
     }
@@ -49,7 +49,7 @@ public sealed class ConsumerTests : IDisposable
         {
             db.Versions.Add(new ConfigVersion
             {
-                EnvId = envId, Number = 2, SchemaJson = SeedData.kCheckoutSchema,
+                EnvId = envId, Number = 2, SchemaJson = SeedData.LoadSchemaJson(SeedData.DefaultDirectory, "checkout"),
                 ValuesJson = """{"logLevel":"Warning","requestTimeoutSeconds":45,"retryCount":3,"newCheckoutEnabled":true,"bannerText":"sale"}""",
                 PublishedAt = DateTime.UtcNow, PublishedBy = db.Users.Single(u => u.Login == "bob").Id,
             });
@@ -106,7 +106,7 @@ public sealed class ConsumerTests : IDisposable
         {
             db.Versions.Add(new ConfigVersion
             {
-                EnvId = envId, Number = 2, SchemaJson = SeedData.kCheckoutSchema,
+                EnvId = envId, Number = 2, SchemaJson = SeedData.LoadSchemaJson(SeedData.DefaultDirectory, "checkout"),
                 ValuesJson = """{"logLevel":"Error","requestTimeoutSeconds":10,"retryCount":0,"newCheckoutEnabled":false,"bannerText":null}""",
                 PublishedAt = DateTime.UtcNow,
             });

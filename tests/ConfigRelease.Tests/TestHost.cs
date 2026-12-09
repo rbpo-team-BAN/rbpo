@@ -39,7 +39,7 @@ public sealed class TestHost : WebApplicationFactory<Program>
     {
         var host = new TestHost();
         _ = host.Server; // запуск: миграции применяются при старте
-        host.tokens = host.WithDb(db => SeedData.Seed(db, TimeProvider.System));
+        host.tokens = host.WithDb(db => SeedData.Seed(db, TimeProvider.System, SeedData.DefaultDirectory));
         return host;
     }
 

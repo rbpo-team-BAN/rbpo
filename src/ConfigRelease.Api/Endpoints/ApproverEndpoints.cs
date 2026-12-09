@@ -45,23 +45,18 @@ public static class ApproverEndpoints
     private static async Task<IResult> ListApprovers(
         HttpRequest request, Access access, AppDbContext db, CancellationToken ct)
     {
-        var (body, error) = await JsonBody.ReadAsync(request, ct);
+        var (body, error) = await JsonBody.ReadAsync<ConfigIdRequest>(request, ct);
         if (body is null)
         {
             return error!;
         }
 
-        if (!body.TryGetString("configId", out var configId, out error))
-        {
-            return error!;
-        }
-
-        if (!await access.CanViewApproversAsync(request.HttpContext.GetSender().Id, configId, ct))
+        if (!await access.CanViewApproversAsync(request.HttpContext.GetSender().Id, body.ConfigId, ct))
         {
             return ApiErrors.Forbidden();
         }
 
-        return Results.Json(await ApproversOfAsync(db, configId, ct), ApiJson.Options);
+        return Results.Json(await ApproversOfAsync(db, body.ConfigId, ct), ApiJson.Options);
     }
 
     private static Task<IResult> AddApprover(
@@ -87,17 +82,14 @@ public static class ApproverEndpoints
             return ApiErrors.Forbidden();
         }
 
-        var (body, error) = await JsonBody.ReadAsync(request, ct);
+        var (body, error) = await JsonBody.ReadAsync<ApproverChangeRequest>(request, ct);
         if (body is null)
         {
             return error!;
         }
 
-        if (!body.TryGetString("configId", out var configId, out error) ||
-            !body.TryGetId("userId", out var userId, out error))
-        {
-            return error!;
-        }
+        var configId = body.ConfigId;
+        var userId = body.UserId;
 
         return await WriteTransaction.RunAsync(db, async token =>
         {

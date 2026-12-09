@@ -109,9 +109,40 @@ public sealed class PairReadTests : IDisposable
         await response.AssertStatusAsync(HttpStatusCode.OK);
         var body = await response.JsonAsync();
         Assert.Equal("""{"minPoolSize":5,"maxPoolSize":10,"feePercent":1.25}""", body.GetProperty("values").GetRawText());
-        Assert.Equal(SeedData.kPaymentsSchema.Trim(), body.GetProperty("schema").GetRawText());
+        Assert.Equal(SeedData.LoadSchemaJson(SeedData.DefaultDirectory, "payments"), body.GetProperty("schema").GetRawText());
         Assert.True(body.GetProperty("isCurrent").GetBoolean());
         Assert.Equal(JsonValueKind.Null, body.GetProperty("publishedBy").ValueKind);
+    }
+
+    // O1: признак текущей версии берётся из той же выборки, что и список, и стоит ровно у одной версии.
+    [Fact]
+    public async Task Current_flag_follows_current_publication()
+    {
+        var envId = host.EnvId("checkout", Env.Dev);
+        host.WithDb(db =>
+        {
+            var first = db.Versions.Single(v => v.EnvId == envId && v.Number == 1);
+            db.Versions.Add(new ConfigVersion
+            {
+                EnvId = envId, Number = 2, SchemaJson = first.SchemaJson, ValuesJson = first.ValuesJson,
+                PublishedAt = DateTime.UtcNow, PublishedBy = db.Users.Single(u => u.Login == "bob").Id,
+            });
+            db.SaveChanges();
+            db.CurrentPublications.Single(c => c.EnvId == envId).VersionNumber = 2;
+            return db.SaveChanges();
+        });
+
+        var bob = host.UserClient("bob");
+        var list = await (await bob.PostJsonAsync("/versions/list", Http.Pair("checkout", "dev"))).JsonAsync();
+        Assert.Equal(
+            [(1, false), (2, true)],
+            list.EnumerateArray().Select(v => (v.GetProperty("number").GetInt32(), v.GetProperty("isCurrent").GetBoolean())).ToList());
+
+        var old = await (await bob.PostJsonAsync("/versions/get", new { configId = "checkout", environment = "dev", number = 1 })).JsonAsync();
+        Assert.False(old.GetProperty("isCurrent").GetBoolean());
+        var current = await (await bob.PostJsonAsync("/versions/get", new { configId = "checkout", environment = "dev", number = 2 })).JsonAsync();
+        Assert.True(current.GetProperty("isCurrent").GetBoolean());
+        Assert.Equal(host.UserId("bob"), current.GetProperty("publishedBy").GetInt64());
     }
 
     // D-04-P1: объект ищется по ID вместе с доступной парой. Версии 3 нет - 404, чужой драфт - тот же 404.

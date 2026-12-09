@@ -324,15 +324,16 @@ flowchart LR
 Что уже реализовано:
 
 - база SQLite: таблицы, составные внешние ключи и CHECK-ограничения, миграция EF Core `InitialCreate`, применяется при запуске сервера;
-- учебные данные: две конфигурации (`checkout`, `payments`) в обоих окружениях, шесть пользователей с разными правами, три сервисных клиента ([SeedData.cs](src/ConfigRelease.Api/Storage/SeedData.cs));
+- учебные данные: две конфигурации (`checkout`, `payments`) в обоих окружениях, шесть пользователей с разными правами, три сервисных клиента ([SeedData.cs](src/ConfigRelease.Api/Storage/SeedData.cs)); схемы конфигураций - в [seed/*.schema.json](src/ConfigRelease.Api/seed), один файл на конфигурацию для dev и prod;
+- проверка схемы и полного снимка значений по ней (D-03, шаги 3-4; [Schema](src/ConfigRelease.Api/Schema)); при начальной загрузке схемы и снимки проверяются до записи в базу;
 - вход по токену с хранением SHA-256 ([D-01](docs/design-decisions.md#d-01-отправитель-запроса-определяется-по-токену));
 - правила доступа в одном месте ([Access.cs](src/ConfigRelease.Api/Auth/Access.cs), [D-04](docs/design-decisions.md#d-04-права-и-данные-объекта-берутся-из-базы));
-- общее чтение JSON-тела по шагам 1-2 [D-03](docs/design-decisions.md#d-03-json-проверяется-до-построения-данных-и-по-схеме-конфигурации): Content-Type, 16 384 байта, UTF-8, повтор ключа, глубина 8 ([JsonBody.cs](src/ConfigRelease.Api/Http/JsonBody.cs));
+- общее чтение JSON-тела по шагам 1-2 [D-03](docs/design-decisions.md#d-03-json-проверяется-до-построения-данных-и-по-схеме-конфигурации): Content-Type, 16 384 байта, UTF-8, повтор ключа, глубина 8, затем привязка к типизированной записи запроса ([JsonBody.cs](src/ConfigRelease.Api/Http/JsonBody.cs));
 - команда в одной транзакции `BEGIN IMMEDIATE` с ответом 503 при занятой базе ([WriteTransaction.cs](src/ConfigRelease.Api/Storage/WriteTransaction.cs), [D-02](docs/design-decisions.md#d-02-команды-меняют-состояние-и-историю-атомарно));
 - операции O1-O3, O7-O9, O10 и `GET /health`;
 - тесты [tests/ConfigRelease.Tests](tests/ConfigRelease.Tests).
 
-Операции предложений O4, O5, O6, O11 и валидатор схемы (D-03, шаги 3-4) делаются отдельно и используют модель данных, `Access`, `JsonBody`, `WriteTransaction` и `HistoryLog`.
+Операции предложений O4, O5, O6, O11 делаются отдельно и используют модель данных, `Access`, `JsonBody`, `SchemaParser`, `SnapshotValidator`, `WriteTransaction` и `HistoryLog`.
 
 ## 10. Локальный запуск
 
@@ -363,11 +364,12 @@ $env:CONFIGRELEASE_SEED = 'true'
 dotnet run --project .\src\ConfigRelease.Api\ConfigRelease.Api.csproj --no-launch-profile --urls http://127.0.0.1:5080
 ```
 
-Сервер слушает `127.0.0.1:5080`, остановка - `Ctrl+C`. База создаётся в `data/configrelease.db` относительно рабочего каталога сервера; `dotnet run --project` запускает сервер из каталога проекта, поэтому это `src/ConfigRelease.Api/data/`. Если база пуста и `CONFIGRELEASE_SEED=true`, сервер записывает учебные данные, а токены - в `data/seed-tokens.json` рядом с базой (права `0600` на Linux/macOS). Повторный запуск с непустой базой данные не меняет. Чтобы начать заново, остановите сервер и удалите папку `data/`. Она исключена из Git.
+Сервер слушает `127.0.0.1:5080`, остановка - `Ctrl+C`. База создаётся в `data/configrelease.db` относительно рабочего каталога сервера; `dotnet run --project` запускает сервер из каталога проекта, поэтому это `src/ConfigRelease.Api/data/`. Если база пуста и `CONFIGRELEASE_SEED=true`, сервер читает и проверяет схемы из `seed/` рядом со сборкой, записывает учебные данные, а токены - в `data/seed-tokens.json` рядом с базой (права `0600` на Linux/macOS). Файл токенов пишется до фиксации записи в базу: если он не записался, база остаётся пустой и следующий запуск заполнит её заново. Ошибка в файле схемы останавливает запуск, в базу ничего не записывается. Повторный запуск с непустой базой данные не меняет, правка файлов `seed/` уже опубликованные версии не меняет. Чтобы начать заново, остановите сервер и удалите папку `data/`. Она исключена из Git.
 
 | Переменная | Значение |
 | --- | --- |
 | `CONFIGRELEASE_SEED=true` | записать учебные данные в пустую базу |
+| `CONFIGRELEASE_SEED_DIR` | другой каталог со схемами начальных данных; по умолчанию `seed` рядом со сборкой (копируется при `dotnet build` и `dotnet publish`) |
 | `ConnectionStrings__Default` | другая строка подключения SQLite; по умолчанию `Data Source=data/configrelease.db`. Внешние ключи и ожидание права записи 5 секунд (потом ответ 503) сервер задаёт сам для любой строки |
 | `CONFIGRELEASE_OPENAPI=true` | открыть описание API `GET /openapi/v1.json` (тоже только с токеном); в окружении Development открыто всегда |
 

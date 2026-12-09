@@ -14,6 +14,10 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <!-- Схемы начальных данных читаются при первом запуске: нужны и в bin, и в dotnet publish. -->
+    <Content Update="seed\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="ConfigRelease.Tests" />
   </ItemGroup>
 </Project>

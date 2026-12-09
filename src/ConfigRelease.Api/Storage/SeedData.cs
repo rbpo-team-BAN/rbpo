@@ -1,15 +1,17 @@
+using System.Text.Json;
 using ConfigRelease.Api.Auth;
+using ConfigRelease.Api.Schema;
 
 namespace ConfigRelease.Api.Storage;
 
-/// <summary>Выданные учебные токены. Возвращаются один раз и в базе не хранятся (D-01).</summary>
-public sealed record SeedTokens(
-    IReadOnlyDictionary<string, string> Users,
-    IReadOnlyDictionary<string, string> ServiceClients);
-
 /// <summary>
 /// Учебные данные: две конфигурации в обоих окружениях и пользователи с разными правами
-/// (паспорт, раздел 9). Схема конфигурации одинакова для dev и prod.
+/// (паспорт, раздел 9). Схема конфигурации задаётся файлом seed/&lt;конфигурация&gt;.schema.json,
+/// один файл на конфигурацию для dev и prod. Файлы читаются только при заполнении пустой базы:
+/// правка файла потом не меняет уже опубликованные версии.
+///
+/// До записи в базу проверяются схемы и начальные снимки значений (SchemaParser, SnapshotValidator).
+/// Ошибка в файле останавливает запуск, и в базе не появляется ни одной записи.
 ///
 /// Пользователи:
 /// - alice: редактор checkout, апрувер prod checkout;
@@ -24,37 +26,40 @@ public sealed record SeedTokens(
 /// </summary>
 public static class SeedData
 {
-    public const string kCheckoutSchema = """
-        {"fields":{"logLevel":{"type":"string","required":true,"allowed":["Debug","Information","Warning","Error"]},"requestTimeoutSeconds":{"type":"int","required":true,"min":1,"max":120},"retryCount":{"type":"int","required":true,"min":0,"max":10},"newCheckoutEnabled":{"type":"bool","required":true},"bannerText":{"type":"string","required":false,"nullable":true,"minLength":1,"maxLength":200}},"rules":[]}
-        """;
+    public const string kSeedDirectoryName = "seed";
 
-    public const string kPaymentsSchema = """
-        {"fields":{"minPoolSize":{"type":"int","required":true,"min":0},"maxPoolSize":{"type":"int","required":true,"min":1},"connectTimeoutMs":{"type":"int","required":false,"min":100,"max":60000},"feePercent":{"type":"number","required":true,"min":0,"max":100}},"rules":[{"lessOrEqual":["minPoolSize","maxPoolSize"]}]}
-        """;
+    /// <summary>Каталог seed рядом со сборкой сервера; туда его копируют сборка и dotnet publish.</summary>
+    public static string DefaultDirectory => Path.Combine(AppContext.BaseDirectory, kSeedDirectoryName);
 
-    private static readonly (string Config, Env Env, string Schema, string Values, string[] Fields)[] Pairs =
+    private static readonly string[] ConfigIds = ["checkout", "payments"];
+
+    private static readonly (string Config, Env Env, string Values)[] InitialValues =
     [
-        ("checkout", Env.Dev, kCheckoutSchema,
-            """{"logLevel":"Debug","requestTimeoutSeconds":30,"retryCount":3,"newCheckoutEnabled":true,"bannerText":null}""",
-            ["logLevel", "requestTimeoutSeconds", "retryCount", "newCheckoutEnabled", "bannerText"]),
-        ("checkout", Env.Prod, kCheckoutSchema,
-            """{"logLevel":"Information","requestTimeoutSeconds":30,"retryCount":3,"newCheckoutEnabled":false,"bannerText":null}""",
-            ["logLevel", "requestTimeoutSeconds", "retryCount", "newCheckoutEnabled", "bannerText"]),
-        ("payments", Env.Dev, kPaymentsSchema,
-            """{"minPoolSize":2,"maxPoolSize":10,"connectTimeoutMs":500,"feePercent":1.5}""",
-            ["minPoolSize", "maxPoolSize", "connectTimeoutMs", "feePercent"]),
-        ("payments", Env.Prod, kPaymentsSchema,
-            """{"minPoolSize":5,"maxPoolSize":10,"feePercent":1.25}""",
-            ["minPoolSize", "maxPoolSize", "connectTimeoutMs", "feePercent"]),
+        ("checkout", Env.Dev,
+            """{"logLevel":"Debug","requestTimeoutSeconds":30,"retryCount":3,"newCheckoutEnabled":true,"bannerText":null}"""),
+        ("checkout", Env.Prod,
+            """{"logLevel":"Information","requestTimeoutSeconds":30,"retryCount":3,"newCheckoutEnabled":false,"bannerText":null}"""),
+        ("payments", Env.Dev,
+            """{"minPoolSize":2,"maxPoolSize":10,"connectTimeoutMs":500,"feePercent":1.5}"""),
+        ("payments", Env.Prod,
+            """{"minPoolSize":5,"maxPoolSize":10,"feePercent":1.25}"""),
     ];
 
-    /// <summary>Заполняет пустую базу. Возвращает токены, которые больше нигде не сохраняются.</summary>
-    public static SeedTokens Seed(AppDbContext db, TimeProvider time)
+    /// <summary>
+    /// Заполняет пустую базу в одной транзакции и возвращает токены, которые больше нигде не сохраняются.
+    /// beforeCommit вызывается с токенами до фиксации: если он упадёт (например, не записался файл токенов),
+    /// транзакция откатится, база останется пустой, и следующий запуск заполнит её заново.
+    /// </summary>
+    public static SeedTokens Seed(
+        AppDbContext db, TimeProvider time, string seedDirectory, Action<SeedTokens>? beforeCommit = null)
     {
         if (db.Users.Any())
         {
             throw new InvalidOperationException("Начальные данные записываются только в пустую базу.");
         }
+
+        // Всё, что читается из файлов, проверяется до первой записи в базу.
+        var versions = PrepareVersions(seedDirectory);
 
         var now = time.GetUtcNow().UtcDateTime;
         using var transaction = db.Database.BeginTransaction();
@@ -64,7 +69,7 @@ public static class SeedData
 
         // Порядок: пара, версия 1, затем указатель и отметки - без цикла ссылок.
         var envIds = new Dictionary<(string, Env), long>();
-        foreach (var (config, env, schema, values, fields) in Pairs)
+        foreach (var (config, env, schema, values, fields) in versions)
         {
             var pair = new ConfigEnv { ConfigId = config, Env = env };
             db.ConfigEnvs.Add(pair);
@@ -142,7 +147,65 @@ public static class SeedData
         }
 
         db.SaveChanges();
+        var tokens = new SeedTokens(userTokens, clientTokens);
+        beforeCommit?.Invoke(tokens);
         transaction.Commit();
-        return new SeedTokens(userTokens, clientTokens);
+        return tokens;
     }
+
+    /// <summary>Схема конфигурации из seed/&lt;конфигурация&gt;.schema.json в компактной записи, как она хранится в базе.</summary>
+    public static string LoadSchemaJson(string seedDirectory, string config)
+    {
+        var path = Path.Combine(seedDirectory, $"{config}.schema.json");
+        if (!File.Exists(path))
+        {
+            throw new InvalidOperationException($"Нет файла начальной схемы {path}.");
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            return JsonSerializer.Serialize(document.RootElement);
+        }
+        catch (JsonException e)
+        {
+            throw new InvalidOperationException($"Файл начальной схемы {path} - не корректный JSON.", e);
+        }
+    }
+
+    private static List<SeedVersion> PrepareVersions(string seedDirectory)
+    {
+        var schemas = new Dictionary<string, (string Json, ConfigSchema Schema)>();
+        foreach (var config in ConfigIds)
+        {
+            var json = LoadSchemaJson(seedDirectory, config);
+            using var document = JsonDocument.Parse(json);
+            var (schema, violation) = SchemaParser.Parse(document.RootElement);
+            if (schema is null)
+            {
+                throw new InvalidOperationException($"Начальная схема {config} отклонена: {violation}.");
+            }
+
+            schemas[config] = (json, schema);
+        }
+
+        var versions = new List<SeedVersion>();
+        foreach (var (config, env, values) in InitialValues)
+        {
+            var (json, schema) = schemas[config];
+            using var document = JsonDocument.Parse(values);
+            var violation = SnapshotValidator.Validate(schema, document.RootElement);
+            if (violation is not null)
+            {
+                throw new InvalidOperationException($"Начальный снимок {config}/{env} не проходит схему: {violation}.");
+            }
+
+            versions.Add(new SeedVersion(config, env, json, values, schema.Fields.Keys.ToArray()));
+        }
+
+        return versions;
+    }
+
+    /// <summary>Проверенная начальная версия пары: схема, значения и поля для отметок изменений.</summary>
+    private sealed record SeedVersion(string Config, Env Env, string Schema, string Values, string[] Fields);
 }
