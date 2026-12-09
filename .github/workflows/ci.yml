@@ -1,0 +1,205 @@
+# Сборка, тесты и автоматизированные проверки ConfigRelease.
+# Каждая задача сохраняет первичные отчёты артефактом с commit в имени.
+# CI падает при упавшем тесте или найденном секрете. Остальные находки сканеров команда разбирает в реестре.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SEMGREP_IMAGE: semgrep/semgrep:1.175.0@sha256:b94b53d02fd4a022f9eac4e2af1380f5c3c4c21400e79d3336bdff1d1db5e796
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  SYFT_IMAGE: anchore/syft:v1.57.1@sha256:03215d0e98b661d0ecbc8575dbc14d65be1743b5de5df6410aecb7e80f95b060
+  TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.401
+
+      - name: Record checked version
+        run: |
+          mkdir -p evidence
+          {
+            echo "checked_commit=$(git rev-parse HEAD)"
+            echo "event_commit=$GITHUB_SHA"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "event=$GITHUB_EVENT_NAME"
+            echo "sdk=$(dotnet --version)"
+          } > evidence/run-info.txt
+
+      - name: Restore
+        run: dotnet restore ConfigRelease.slnx --locked-mode --configfile NuGet.Config
+
+      - name: Build
+        run: dotnet build ConfigRelease.slnx --configuration Release --no-restore
+
+      - name: Test
+        run: >
+          dotnet test --solution ConfigRelease.slnx --configuration Release --no-build
+          --report-xunit-trx --results-directory "$GITHUB_WORKSPACE/TestResults"
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            evidence/
+            TestResults/
+          if-no-files-found: warn
+          retention-days: 90
+
+  sast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Правила берутся из реестра Semgrep (p/csharp, p/dockerfile), у них нет версии.
+      # Поэтому в отчёте сохраняется список выполненных правил.
+      # Контейнер работает от пользователя раннера: git внутри видит владельца репозитория.
+      - name: Semgrep
+        run: |
+          mkdir -p evidence
+          echo "checked_commit=$(git rev-parse HEAD)" > evidence/run-info.txt
+          echo "image=$SEMGREP_IMAGE" >> evidence/run-info.txt
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            --mount "type=bind,source=$PWD,target=/src" --workdir /src \
+            --env SEMGREP_SEND_METRICS=off "$SEMGREP_IMAGE" semgrep scan \
+            --config p/csharp --config p/dockerfile --metrics=off --disable-version-check \
+            --json --output evidence/semgrep.json src Dockerfile
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sast-${{ github.sha }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 90
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # Полная история всех веток: секрет мог попасть в старый коммит и быть удалён позже.
+      - name: Checkout full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # --redact: значения найденных секретов не попадают ни в журнал, ни в отчёт.
+      # Найденный секрет останавливает CI: его нужно сразу отозвать.
+      - name: Gitleaks
+        run: |
+          mkdir -p evidence
+          echo "checked_commit=$(git rev-parse HEAD)" > evidence/run-info.txt
+          echo "image=$GITLEAKS_IMAGE" >> evidence/run-info.txt
+          echo "commits=$(git rev-list --all --count)" >> evidence/run-info.txt
+          docker run --rm --user "$(id -u):$(id -g)" --mount "type=bind,source=$PWD,target=/repo,readonly" \
+            --mount "type=bind,source=$PWD/evidence,target=/out" "$GITLEAKS_IMAGE" \
+            git /repo --log-opts=--all --redact --no-banner \
+            --report-format json --report-path /out/gitleaks.json
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: secrets-${{ github.sha }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 90
+
+  image-and-components:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build image and start stand
+        run: |
+          BUILD_REVISION="$(git rev-parse HEAD)"
+          export BUILD_REVISION
+          docker compose config --quiet
+          docker compose up --build --detach
+          for _ in $(seq 1 30); do
+            curl --fail --silent http://127.0.0.1:5080/health && break
+            sleep 1
+          done
+
+      # Проверка стенда: сервер отвечает, без токена отказ 401, с учебным токеном 200, процесс не root.
+      # Токен читается из тома стенда и не печатается.
+      - name: Check running stand
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:5080/health
+          code=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST http://127.0.0.1:5080/versions/list \
+            -H 'Content-Type: application/json' -d '{"configId":"checkout","environment":"dev"}')
+          test "$code" = "401"
+          token=$(docker compose exec -T api cat /app/data/seed-tokens.json | jq -r '.users.bob')
+          code=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST http://127.0.0.1:5080/versions/list \
+            -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"configId":"checkout","environment":"dev"}')
+          test "$code" = "200"
+          test "$(docker compose exec -T api id -u)" != "0"
+
+      - name: Record image identity
+        run: |
+          mkdir -p evidence
+          {
+            echo "checked_commit=$(git rev-parse HEAD)"
+            echo "image_id=$(docker image inspect configrelease:local --format '{{.Id}}')"
+            echo "image_revision_label=$(docker image inspect configrelease:local --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
+            echo "syft=$SYFT_IMAGE"
+            echo "trivy=$TRIVY_IMAGE"
+          } > evidence/run-info.txt
+
+      # SBOM в формате CycloneDX перечисляет компоненты образа.
+      # SCA проверяет пакеты NuGet из packages.lock.json, скан образа - пакеты ОС и runtime .NET.
+      - name: SBOM, SCA and image scan
+        run: |
+          mkdir -p .trivy-cache
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/evidence:/out" "$SYFT_IMAGE" \
+            configrelease:local -o cyclonedx-json=/out/image.cdx.json
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/evidence:/out" -v "$PWD/.trivy-cache:/cache" "$TRIVY_IMAGE" \
+            --cache-dir /cache fs --scanners vuln --format json --output /out/sca.json /src/src
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/evidence:/out" -v "$PWD/.trivy-cache:/cache" "$TRIVY_IMAGE" \
+            --cache-dir /cache image --scanners vuln --format json --output /out/image-scan.json configrelease:local
+          docker run --rm -v "$PWD/evidence:/out" -v "$PWD/.trivy-cache:/cache" "$TRIVY_IMAGE" \
+            --cache-dir /cache sbom --scanners vuln --format json --output /out/sbom-sca.json /out/image.cdx.json
+          (cd evidence && sha256sum ./*.json > report-sha256.txt)
+
+      - name: Stop stand
+        if: always()
+        run: docker compose down --volumes
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ github.sha }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 90

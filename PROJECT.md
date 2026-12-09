@@ -305,7 +305,6 @@ flowchart LR
 
 **Функции, которые можно исключить при нехватке времени:**
 
-- JSON как второй формат;
 - добавление и удаление полей, работа с вложенными объектами и списками;
 - сравнение произвольных опубликованных версий;
 - интерфейс и уведомления;
@@ -331,7 +330,9 @@ flowchart LR
 - общее чтение JSON-тела по шагам 1-2 [D-03](docs/design-decisions.md#d-03-json-проверяется-до-построения-данных-и-по-схеме-конфигурации): Content-Type, 16 384 байта, UTF-8, повтор ключа, глубина 8, затем привязка к типизированной записи запроса ([JsonBody.cs](src/ConfigRelease.Api/Http/JsonBody.cs));
 - команда в одной транзакции `BEGIN IMMEDIATE` с ответом 503 при занятой базе ([WriteTransaction.cs](src/ConfigRelease.Api/Storage/WriteTransaction.cs), [D-02](docs/design-decisions.md#d-02-команды-меняют-состояние-и-историю-атомарно));
 - операции O1-O3, O7-O9, O10 и `GET /health`;
-- тесты [tests/ConfigRelease.Tests](tests/ConfigRelease.Tests).
+- тесты [tests/ConfigRelease.Tests](tests/ConfigRelease.Tests);
+- образ [Dockerfile](Dockerfile) и стенд [compose.yaml](compose.yaml);
+- CI [.github/workflows/ci.yml](.github/workflows/ci.yml): сборка и тесты, SAST, поиск секретов по истории, SBOM, SCA и скан образа.
 
 Операции предложений O4, O5, O6, O11 делаются отдельно и используют модель данных, `Access`, `JsonBody`, `SchemaParser`, `SnapshotValidator`, `WriteTransaction` и `HistoryLog`.
 
@@ -403,6 +404,33 @@ curl -s -X POST http://127.0.0.1:5080/consumer/configs/current -H "Authorization
 | `admin` | администратор, без назначений на конфигурации |
 
 Сервисные клиенты: `checkout-dev-app` - (checkout, dev), `checkout-prod-app` - (checkout, prod), `payments-prod-app` - (payments, prod).
+
+### Стенд в Docker
+
+Нужен Docker с Linux-контейнерами и Compose v2. Образы SDK и runtime закреплены по digest в [Dockerfile](Dockerfile), пакеты NuGet - по `packages.lock.json`.
+
+```powershell
+$env:BUILD_REVISION = git rev-parse HEAD
+docker compose up --build --detach
+Invoke-RestMethod http://127.0.0.1:5080/health
+docker compose exec -T api cat /app/data/seed-tokens.json
+docker compose down --volumes
+```
+
+Стенд слушает только `127.0.0.1:5080`. База и учебные токены лежат в томе `stand-data`; `down --volumes` удаляет их. Метка образа `org.opencontainers.image.revision` хранит commit, из которого он собран. Процесс в контейнере работает от пользователя `app`, а не от root.
+
+### Автоматизированные проверки
+
+CI запускается на каждый push и PR. Каждая задача сохраняет отчёты артефактом `<класс>-<commit>-<попытка>`:
+
+| Задача CI | Проверка | Инструмент | Отчёт |
+| --- | --- | --- | --- |
+| `build-and-test` | сборка Release и тесты | .NET SDK 10.0.401 | `TestResults/*.trx` |
+| `sast` | SAST по `src` и `Dockerfile`, правила `p/csharp` и `p/dockerfile` | Semgrep CE 1.175.0 | `semgrep.json` |
+| `secrets` | секреты во всей истории всех веток, значения скрыты | Gitleaks 8.30.1 | `gitleaks.json` |
+| `image-and-components` | стенд отвечает; SBOM образа; SCA по lock-файлам; скан образа | Syft 1.57.1, Trivy 0.76.2 | `image.cdx.json`, `sca.json`, `image-scan.json`, `sbom-sca.json` |
+
+Образы сканеров закреплены по digest в [ci.yml](.github/workflows/ci.yml). Команды из шагов `run` этого файла работают и локально из корня репозитория. CI падает при упавшем тесте или найденном секрете. Остальные находки сканеров команда разбирает в реестре находок.
 
 ### Порядок проверок запроса
 

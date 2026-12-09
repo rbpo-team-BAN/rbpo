@@ -1,0 +1,7 @@
+<Project>
+  <!-- Файлы packages.lock.json фиксируют прямые и транзитивные пакеты NuGet. -->
+  <!-- CI и Dockerfile восстанавливают пакеты с locked-mode, а SCA читает эти файлы. -->
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+</Project>

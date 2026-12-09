@@ -1,0 +1,27 @@
+# Учебный стенд ConfigRelease для ручной проверки и DAST.
+# Порт опубликован только на 127.0.0.1. Данных и токенов из реальной эксплуатации здесь нет.
+# База и учебные токены лежат в томе stand-data, в git они не попадают.
+services:
+  api:
+    build:
+      context: .
+      args:
+        BUILD_REVISION: ${BUILD_REVISION:-unrecorded}
+    image: configrelease:local
+    environment:
+      # Пустая база заполняется учебными данными, токены пишутся в /app/data/seed-tokens.json.
+      CONFIGRELEASE_SEED: "true"
+      # Описание API нужно сканеру DAST. Оно тоже требует токен.
+      CONFIGRELEASE_OPENAPI: "true"
+    ports:
+      - "127.0.0.1:${STAND_PORT:-5080}:8080"
+    volumes:
+      - stand-data:/app/data
+    networks:
+      - stand
+
+volumes:
+  stand-data:
+
+networks:
+  stand:
