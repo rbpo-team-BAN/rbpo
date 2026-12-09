@@ -10,3 +10,4 @@
 - [Проектные решения D, связи и будущие проверки](docs/design-decisions.md).
 - [Анализ повышенного уровня EK1](docs/advanced-analysis.md).
 - [Вклад участников](CONTRIBUTIONS.md).
+- [Черновик архитектуры и контрактов ConfigRelease (RFC 0001)](docs/rfcs/0001-configrelease-architecture.md).
