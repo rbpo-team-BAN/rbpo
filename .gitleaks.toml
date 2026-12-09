@@ -1,0 +1,12 @@
+# Настройка Gitleaks для ConfigRelease. CI и локальный запуск читают этот файл из корня репозитория сами.
+# Стандартные правила Gitleaks остаются, но наши токены они не находят:
+# 43 символа base64url без префикса и без слов вроде "secret" или "api_key" рядом (docs/findings-register.md, F-03).
+# Поэтому отдельное правило запрещает сам файл учебных токенов, где бы он ни лежал.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "configrelease-seed-tokens-file"
+description = "Файл учебных токенов ConfigRelease не должен попадать в git."
+path = '''(^|/)seed-tokens\.json(\.tmp)?$'''
