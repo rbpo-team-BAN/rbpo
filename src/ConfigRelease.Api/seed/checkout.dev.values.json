@@ -1,0 +1,7 @@
+{
+  "logLevel": "Debug",
+  "requestTimeoutSeconds": 30,
+  "retryCount": 3,
+  "newCheckoutEnabled": true,
+  "bannerText": null
+}

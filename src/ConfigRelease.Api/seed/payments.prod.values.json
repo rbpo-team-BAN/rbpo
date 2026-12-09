@@ -1,0 +1,5 @@
+{
+  "minPoolSize": 5,
+  "maxPoolSize": 10,
+  "feePercent": 1.25
+}
