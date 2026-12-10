@@ -352,7 +352,7 @@ dotnet build ConfigRelease.slnx --no-restore
 dotnet test --solution ConfigRelease.slnx --no-build
 ```
 
-На `ac7cd96` (`main` после слияния PR 20) с SDK 10.0.401 сборка завершается без ошибок, в итогах тестов - `total: 226`, `succeeded: 226`, `failed: 0`. При выборе кандидата здесь указывают его коммит и фактические total, passed и failed из TRX задачи `build-and-test`. Тесты сами создают временную базу, учебные данные и токены и удаляют базу после себя.
+На кандидате `3b830b6` CI собрал проект с SDK 10.0.404 без ошибок, в TRX задачи `build-and-test` - total 226, passed 226, failed 0 ([прогон CI #58](https://github.com/rbpo-team-BAN/rbpo/actions/runs/48617944204)). Локально на `ac7cd96` с SDK 10.0.401 результат тот же. Тесты сами создают временную базу, учебные данные и токены и удаляют базу после себя.
 
 ### Запуск сервера
 
