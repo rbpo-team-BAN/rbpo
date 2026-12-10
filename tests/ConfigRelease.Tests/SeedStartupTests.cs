@@ -8,8 +8,8 @@ using Microsoft.Data.Sqlite;
 namespace ConfigRelease.Tests;
 
 /// <summary>
-/// Начальная загрузка при запуске: схемы из seed/*.schema.json проверяются до записи,
-/// а сбой записи файла токенов не оставляет заполненную базу без токенов (D-01).
+/// Начальная загрузка при запуске: схемы из seed/*.schema.json и значения из seed/*.values.json
+/// проверяются до записи, а сбой записи файла токенов не оставляет заполненную базу без токенов (D-01).
 /// </summary>
 public sealed class SeedStartupTests : IDisposable
 {
@@ -25,7 +25,7 @@ public sealed class SeedStartupTests : IDisposable
 
     public SeedStartupTests()
     {
-        // Каждый тест работает со своей копией файлов схем, чтобы их можно было портить.
+        // Каждый тест работает со своей копией файлов начальных данных, чтобы их можно было портить.
         Directory.CreateDirectory(SeedDirectory);
         foreach (var file in Directory.GetFiles(SeedData.DefaultDirectory))
         {
@@ -61,8 +61,23 @@ public sealed class SeedStartupTests : IDisposable
 
     private void EditSchema(string config, Func<string, string> change)
     {
-        var path = Path.Combine(SeedDirectory, $"{config}.schema.json");
+        EditFile($"{config}.schema.json", change);
+    }
+
+    private void EditFile(string fileName, Func<string, string> change)
+    {
+        var path = Path.Combine(SeedDirectory, fileName);
         File.WriteAllText(path, change(File.ReadAllText(path)));
+    }
+
+    private void AssertStartupFails()
+    {
+        using var host = Start();
+        var error = Assert.ThrowsAny<Exception>(() => host.Server);
+        Assert.Contains("InvalidOperationException", error.ToString());
+
+        AssertDatabaseEmpty();
+        Assert.False(File.Exists(TokensPath));
     }
 
     private void AssertDatabaseEmpty()
@@ -81,6 +96,7 @@ public sealed class SeedStartupTests : IDisposable
     [InlineData("checkout", "\"min\": 1, \"max\": 120", "\"min\": 121, \"max\": 120")]                                           // min > max
     [InlineData("checkout", "\"min\": 1, \"max\": 120", "\"min\": 1, \"max\": 10")]                                              // начальное значение 30 вне схемы
     [InlineData("payments", "\"type\": \"number\"", "\"type\": \"decimal\"")]                                                     // неизвестный тип
+    [InlineData("checkout", "\"min\": 1, \"max\": 120", "\"min\": 1, \"max\": 120, \"max\": 120")]                               // повтор ключа с тем же значением
     public void Invalid_seed_schema_stops_startup_without_publication(string config, string from, string to)
     {
         EditSchema(config, text =>
@@ -89,21 +105,36 @@ public sealed class SeedStartupTests : IDisposable
             return text.Replace(from, to);
         });
 
-        using var host = Start();
-        var error = Assert.ThrowsAny<Exception>(() => host.Server);
-        Assert.Contains("InvalidOperationException", error.ToString());
-
-        AssertDatabaseEmpty();
-        Assert.False(File.Exists(TokensPath));
+        AssertStartupFails();
     }
 
-    [Fact]
-    public void Missing_seed_schema_stops_startup()
+    // Ошибочные начальные значения: запуск останавливается так же, как при ошибке в схеме.
+    [Theory]
+    [InlineData("checkout.dev.values.json", "\"requestTimeoutSeconds\": 30", "\"requestTimeoutSeconds\": 500")]          // вне min/max
+    [InlineData("checkout.prod.values.json", "\"logLevel\": \"Information\"", "\"logLevel\": \"Verbose\"")]               // не из allowed
+    [InlineData("checkout.dev.values.json", "\"retryCount\": 3", "\"retryCount\": \"3\"")]                                // строка вместо числа
+    [InlineData("payments.prod.values.json", "\"minPoolSize\": 5", "\"minPoolSize\": 50")]                                // нарушено lessOrEqual
+    [InlineData("payments.prod.values.json", "\"feePercent\": 1.25", "\"feePercent\": 1.25, \"discount\": 1")]            // поле не из схемы
+    [InlineData("payments.dev.values.json", "\"feePercent\": 1.5", "\"feePercent\": 1.5,")]                               // испорченный JSON
+    [InlineData("checkout.dev.values.json", "\"retryCount\": 3", "\"retryCount\": 3, \"retryCount\": 3")]                 // повтор ключа с тем же значением
+    public void Invalid_seed_values_stop_startup_without_publication(string fileName, string from, string to)
     {
-        File.Delete(Path.Combine(SeedDirectory, "payments.schema.json"));
-        using var host = Start();
-        Assert.ThrowsAny<Exception>(() => host.Server);
-        AssertDatabaseEmpty();
+        EditFile(fileName, text =>
+        {
+            Assert.Contains(from, text);
+            return text.Replace(from, to);
+        });
+
+        AssertStartupFails();
+    }
+
+    [Theory]
+    [InlineData("payments.schema.json")]
+    [InlineData("checkout.prod.values.json")]
+    public void Missing_seed_file_stops_startup(string fileName)
+    {
+        File.Delete(Path.Combine(SeedDirectory, fileName));
+        AssertStartupFails();
     }
 
     // Файл токенов не записался: база остаётся пустой, повторный запуск с тем же томом всё заполняет.
@@ -133,7 +164,7 @@ public sealed class SeedStartupTests : IDisposable
         Assert.False(File.Exists(TokensPath + ".tmp"));
     }
 
-    // Правка файла схемы после заполнения базы не меняет опубликованную версию.
+    // Правка файлов схемы и значений после заполнения базы не меняет опубликованную версию.
     [Fact]
     public async Task Editing_seed_file_later_does_not_change_published_version()
     {
@@ -145,15 +176,18 @@ public sealed class SeedStartupTests : IDisposable
             bobToken = tokens.RootElement.GetProperty("users").GetProperty("bob").GetString()!;
         }
 
-        var published = SeedData.LoadSchemaJson(SeedDirectory, "checkout");
+        var publishedSchema = SeedData.LoadSchemaJson(SeedDirectory, "checkout");
+        var publishedValues = SeedData.LoadValuesJson(SeedDirectory, "checkout", "dev");
         EditSchema("checkout", text => text.Replace("\"max\": 120", "\"max\": 60"));
+        EditFile("checkout.dev.values.json", text => text.Replace("\"retryCount\": 3", "\"retryCount\": 7"));
         SqliteConnection.ClearAllPools();
 
         using var second = Start();
         var bob = second.CreateClient();
         bob.DefaultRequestHeaders.Authorization = new("Bearer", bobToken);
         var version = await (await bob.PostJsonAsync("/versions/get", new { configId = "checkout", environment = "dev", number = 1 })).JsonAsync();
-        Assert.Equal(published, version.GetProperty("schema").GetRawText());
+        Assert.Equal(publishedSchema, version.GetProperty("schema").GetRawText());
+        Assert.Equal(publishedValues, version.GetProperty("values").GetRawText());
         Assert.Equal(4, Count("config_versions")); // по одной версии на пару, новых не появилось
     }
 }

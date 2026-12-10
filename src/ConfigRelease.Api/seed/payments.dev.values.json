@@ -1,0 +1,6 @@
+{
+  "minPoolSize": 2,
+  "maxPoolSize": 10,
+  "connectTimeoutMs": 500,
+  "feePercent": 1.5
+}

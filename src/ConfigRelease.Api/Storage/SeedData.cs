@@ -7,10 +7,12 @@ namespace ConfigRelease.Api.Storage;
 /// <summary>
 /// Учебные данные: две конфигурации в обоих окружениях и пользователи с разными правами
 /// (паспорт, раздел 9). Схема конфигурации задаётся файлом seed/&lt;конфигурация&gt;.schema.json,
-/// один файл на конфигурацию для dev и prod. Файлы читаются только при заполнении пустой базы:
+/// один файл на конфигурацию для dev и prod. Значения версии 1 каждой пары задаёт файл
+/// seed/&lt;конфигурация&gt;.&lt;окружение&gt;.values.json. Файлы читаются только при заполнении пустой базы:
 /// правка файла потом не меняет уже опубликованные версии.
 ///
 /// До записи в базу проверяются схемы и начальные снимки значений (SchemaParser, SnapshotValidator).
+/// Повтор ключа в файле тоже считается ошибкой, как и в теле запроса (D-03).
 /// Ошибка в файле останавливает запуск, и в базе не появляется ни одной записи.
 ///
 /// Пользователи:
@@ -33,17 +35,17 @@ public static class SeedData
 
     private static readonly string[] ConfigIds = ["checkout", "payments"];
 
-    private static readonly (string Config, Env Env, string Values)[] InitialValues =
+    /// <summary>Пары с начальной версией. Имя окружения входит в имя файла значений.</summary>
+    private static readonly (string Config, string EnvName, Env Env)[] Pairs =
     [
-        ("checkout", Env.Dev,
-            """{"logLevel":"Debug","requestTimeoutSeconds":30,"retryCount":3,"newCheckoutEnabled":true,"bannerText":null}"""),
-        ("checkout", Env.Prod,
-            """{"logLevel":"Information","requestTimeoutSeconds":30,"retryCount":3,"newCheckoutEnabled":false,"bannerText":null}"""),
-        ("payments", Env.Dev,
-            """{"minPoolSize":2,"maxPoolSize":10,"connectTimeoutMs":500,"feePercent":1.5}"""),
-        ("payments", Env.Prod,
-            """{"minPoolSize":5,"maxPoolSize":10,"feePercent":1.25}"""),
+        ("checkout", "dev", Env.Dev),
+        ("checkout", "prod", Env.Prod),
+        ("payments", "dev", Env.Dev),
+        ("payments", "prod", Env.Prod),
     ];
+
+    /// <summary>Повтор ключа в файле начальных данных - ошибка, а не «последний ключ побеждает».</summary>
+    private static readonly JsonDocumentOptions ParseOptions = new() { AllowDuplicateProperties = false };
 
     /// <summary>
     /// Заполняет пустую базу в одной транзакции и возвращает токены, которые больше нигде не сохраняются.
@@ -156,20 +158,34 @@ public static class SeedData
     /// <summary>Схема конфигурации из seed/&lt;конфигурация&gt;.schema.json в компактной записи, как она хранится в базе.</summary>
     public static string LoadSchemaJson(string seedDirectory, string config)
     {
-        var path = Path.Combine(seedDirectory, $"{config}.schema.json");
+        return LoadJson(Path.Combine(seedDirectory, $"{config}.schema.json"));
+    }
+
+    /// <summary>Значения версии 1 из seed/&lt;конфигурация&gt;.&lt;окружение&gt;.values.json в компактной записи.</summary>
+    public static string LoadValuesJson(string seedDirectory, string config, string envName)
+    {
+        return LoadJson(Path.Combine(seedDirectory, $"{config}.{envName}.values.json"));
+    }
+
+    /// <summary>
+    /// Читает файл начальных данных и возвращает JSON в компактной записи.
+    /// Имя файла строится из списков в этом классе, каталог задаёт оператор (CONFIGRELEASE_SEED_DIR).
+    /// </summary>
+    private static string LoadJson(string path)
+    {
         if (!File.Exists(path))
         {
-            throw new InvalidOperationException($"Нет файла начальной схемы {path}.");
+            throw new InvalidOperationException($"Нет файла начальных данных {path}.");
         }
 
         try
         {
-            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            using var document = JsonDocument.Parse(File.ReadAllText(path), ParseOptions);
             return JsonSerializer.Serialize(document.RootElement);
         }
         catch (JsonException e)
         {
-            throw new InvalidOperationException($"Файл начальной схемы {path} - не корректный JSON.", e);
+            throw new InvalidOperationException($"Файл начальных данных {path} - некорректный JSON.", e);
         }
     }
 
@@ -190,14 +206,15 @@ public static class SeedData
         }
 
         var versions = new List<SeedVersion>();
-        foreach (var (config, env, values) in InitialValues)
+        foreach (var (config, envName, env) in Pairs)
         {
             var (json, schema) = schemas[config];
+            var values = LoadValuesJson(seedDirectory, config, envName);
             using var document = JsonDocument.Parse(values);
             var violation = SnapshotValidator.Validate(schema, document.RootElement);
             if (violation is not null)
             {
-                throw new InvalidOperationException($"Начальный снимок {config}/{env} не проходит схему: {violation}.");
+                throw new InvalidOperationException($"Начальный снимок {config}/{envName} не проходит схему: {violation}.");
             }
 
             versions.Add(new SeedVersion(config, env, json, values, schema.Fields.Keys.ToArray()));
