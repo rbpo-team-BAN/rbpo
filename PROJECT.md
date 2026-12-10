@@ -343,12 +343,12 @@ flowchart LR
 ### Сборка и тесты
 
 ```sh
-dotnet restore ConfigRelease.slnx --configfile NuGet.Config
+dotnet restore ConfigRelease.slnx --locked-mode --configfile NuGet.Config
 dotnet build ConfigRelease.slnx --no-restore
 dotnet test --solution ConfigRelease.slnx --no-build
 ```
 
-Ожидаемый результат: `Test run summary: Passed!`, `failed: 0`. Тесты сами создают временную базу, учебные данные и токены и удаляют базу после себя.
+На `a480fb3` с SDK 10.0.401 сборка завершается без ошибок, в итогах тестов — `total: 224`, `succeeded: 224`, `failed: 0`. Тесты сами создают временную базу, учебные данные и токены и удаляют базу после себя.
 
 ### Запуск сервера
 
@@ -384,10 +384,10 @@ BOB=$(python3 -c "import json;print(json.load(open('$TOKENS'))['users']['bob'])"
 APP=$(python3 -c "import json;print(json.load(open('$TOKENS'))['serviceClients']['checkout-prod-app'])")
 
 curl -i http://127.0.0.1:5080/health
-curl -s -X POST http://127.0.0.1:5080/versions/list -H 'Content-Type: application/json' -d '{"configId":"checkout","environment":"dev"}'
-curl -s -X POST http://127.0.0.1:5080/versions/list -H "Authorization: Bearer $BOB" -H 'Content-Type: application/json' -d '{"configId":"checkout","environment":"dev"}'
-curl -s -X POST http://127.0.0.1:5080/versions/list -H "Authorization: Bearer $BOB" -H 'Content-Type: application/json' -d '{"configId":"payments","environment":"dev"}'
-curl -s -X POST http://127.0.0.1:5080/consumer/configs/current -H "Authorization: Bearer $APP" -H 'Content-Type: application/json' -d '{"configId":"checkout","environment":"prod"}'
+curl -sS -w '\nHTTP %{http_code}\n' -X POST http://127.0.0.1:5080/versions/list -H 'Content-Type: application/json' -d '{"configId":"checkout","environment":"dev"}'
+curl -sS -w '\nHTTP %{http_code}\n' -X POST http://127.0.0.1:5080/versions/list -H "Authorization: Bearer $BOB" -H 'Content-Type: application/json' -d '{"configId":"checkout","environment":"dev"}'
+curl -sS -w '\nHTTP %{http_code}\n' -X POST http://127.0.0.1:5080/versions/list -H "Authorization: Bearer $BOB" -H 'Content-Type: application/json' -d '{"configId":"payments","environment":"dev"}'
+curl -sS -w '\nHTTP %{http_code}\n' -X POST http://127.0.0.1:5080/consumer/configs/current -H "Authorization: Bearer $APP" -H 'Content-Type: application/json' -d '{"configId":"checkout","environment":"prod"}'
 ```
 
 Ожидаемые ответы по порядку: `200` с `{"status":"ok","service":"ConfigRelease"}`; `{"code":"unauthorized"}` (401); список с версией 1; `{"code":"forbidden"}` (403, bob не редактор payments); значения текущей публикации checkout в prod.
@@ -409,13 +409,23 @@ curl -s -X POST http://127.0.0.1:5080/consumer/configs/current -H "Authorization
 
 Нужен Docker с Linux-контейнерами и Compose v2. Образы SDK и runtime закреплены по digest в [Dockerfile](Dockerfile), пакеты NuGet - по `packages.lock.json`.
 
-```powershell
-$env:BUILD_REVISION = git rev-parse HEAD
+Перед запуском остановите локальный API, если он уже занимает порт 5080. В Linux и macOS из корня репозитория:
+
+```sh
+export BUILD_REVISION=$(git rev-parse HEAD)
 docker compose up --build --detach
-Invoke-RestMethod http://127.0.0.1:5080/health
-docker compose exec -T api cat /app/data/seed-tokens.json
-docker compose down --volumes
+curl --retry 15 --retry-connrefused --retry-delay 1 --fail http://127.0.0.1:5080/health
+docker image inspect configrelease:local --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}}'
+BOB=$(docker compose exec -T api cat /app/data/seed-tokens.json | python3 -c 'import json,sys; print(json.load(sys.stdin)["users"]["bob"])')
+curl -sS -w '\nHTTP %{http_code}\n' http://127.0.0.1:5080/versions/list -H 'Content-Type: application/json' -H "Authorization: Bearer $BOB" -d '{"configId":"checkout","environment":"dev"}'
+unset BOB
 ```
+
+Ожидаются `/health` 200 и список версий с кодом 200. Для отрицательной проверки уберите заголовок Authorization: запрос вернёт 401. Токен берётся из тома именно этого стенда. Если уже используется другой Compose-стенд, задайте отдельные `COMPOSE_PROJECT_NAME` и `STAND_PORT` и укажите выбранный порт в запросах. В PowerShell перед запуском Compose задайте `$env:BUILD_REVISION = git rev-parse HEAD`.
+
+Команда inspect выводит локальный image ID в формате `sha256:…` и метку коммита. В CI они сохранены в `run-info.txt`. Для опубликованного образа digest манифеста в реестре можно посмотреть командой `docker buildx imagetools inspect <реестр>/<образ>:<тег>`. Для сборки, которую не отправляли в реестр, используйте ID и версию исходников.
+
+После проверки остановите учебный стенд командой `docker compose down --volumes`.
 
 Стенд слушает только `127.0.0.1:5080`. База и учебные токены лежат в томе `stand-data`; `down --volumes` удаляет их. Метка образа `org.opencontainers.image.revision` хранит commit, из которого он собран. Процесс в контейнере работает от пользователя `app`, а не от root.
 
@@ -436,4 +446,4 @@ CI запускается на каждый push и PR. Каждая задач�
 
 Сервер отвечает на первое нарушение в таком порядке: `401` - нет действительного токена; `403` - неверный вид отправителя (человек вызывает O10 или сервисный клиент - остальные операции), а для O7 (список пользователей), O8 и O9 - не администратор; `415`, `413`, `400` - тело запроса (D-03, шаги 1-2); `403` - нет прав на пару или конфигурацию, в том числе несуществующую; `404` - объекта нет в доступной паре. Пара передаётся в теле, поэтому права на неё проверяются только после чтения тела.
 
-Запуск и тесты проверены на Linux (.NET SDK 10.0.115).
+На `a480fb3` сборка, тесты и запуск проверены в Linux-контейнере SDK 10.0.401. В отдельном Compose-стенде O4 вернула 201, чтение нового предложения — 200, попытка автора одобрить его в prod — 403.
