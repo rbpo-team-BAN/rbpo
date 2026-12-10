@@ -72,7 +72,7 @@ public sealed class TestHost : WebApplicationFactory<Program>
     /// Добавляет предложение и событие истории прямо в базу. Отправка (O4) реализуется отдельно,
     /// а для проверок чтения нужны существующие предложения.
     /// </summary>
-    public long AddProposal(string config, Env env, string authorLogin, string changesJson = """{"retryCount":{"old":3,"new":4}}""")
+    public long AddProposal(string config, Env env, string authorLogin, string changesJson = """{"retryCount":{"old":3,"new":4}}""", int baseVersion = 1)
     {
         var envId = EnvId(config, env);
         var authorId = UserId(authorLogin);
@@ -80,7 +80,7 @@ public sealed class TestHost : WebApplicationFactory<Program>
         {
             var proposal = new Proposal
             {
-                EnvId = envId, AuthorId = authorId, BaseVersion = 1, ChangesJson = changesJson,
+                EnvId = envId, AuthorId = authorId, BaseVersion = baseVersion, ChangesJson = changesJson,
                 Status = ProposalStatus.InReview, CreatedAt = DateTime.UtcNow,
             };
             db.Proposals.Add(proposal);

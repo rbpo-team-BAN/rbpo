@@ -329,12 +329,12 @@ flowchart LR
 - правила доступа в одном месте ([Access.cs](src/ConfigRelease.Api/Auth/Access.cs), [D-04](docs/design-decisions.md#d-04-права-и-данные-объекта-берутся-из-базы));
 - общее чтение JSON-тела по шагам 1-2 [D-03](docs/design-decisions.md#d-03-json-проверяется-до-построения-данных-и-по-схеме-конфигурации): Content-Type, 16 384 байта, UTF-8, повтор ключа, глубина 8, затем привязка к типизированной записи запроса ([JsonBody.cs](src/ConfigRelease.Api/Http/JsonBody.cs));
 - команда в одной транзакции `BEGIN IMMEDIATE` с ответом 503 при занятой базе ([WriteTransaction.cs](src/ConfigRelease.Api/Storage/WriteTransaction.cs), [D-02](docs/design-decisions.md#d-02-команды-меняют-состояние-и-историю-атомарно));
-- операции O1-O3, O7-O9, O10 и `GET /health`;
+- операции O1–O3, O5–O11 и `GET /health`;
 - тесты [tests/ConfigRelease.Tests](tests/ConfigRelease.Tests);
 - образ [Dockerfile](Dockerfile) и стенд [compose.yaml](compose.yaml);
 - CI [.github/workflows/ci.yml](.github/workflows/ci.yml): сборка и тесты, SAST, поиск секретов по истории, SBOM, SCA и скан образа.
 
-Операции предложений O4, O5, O6, O11 делаются отдельно и используют модель данных, `Access`, `JsonBody`, `SchemaParser`, `SnapshotValidator`, `WriteTransaction` и `HistoryLog`.
+Отправка предложения (O4) разрабатывается отдельно. В тестах O5, O6 и O11 исходные предложения создаются в SQLite.
 
 ## 10. Локальный запуск
 

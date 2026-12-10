@@ -11,7 +11,7 @@ RUN dotnet restore src/ConfigRelease.Api/ConfigRelease.Api.csproj --locked-mode 
 COPY src/ConfigRelease.Api/ src/ConfigRelease.Api/
 RUN dotnet publish src/ConfigRelease.Api/ConfigRelease.Api.csproj --configuration Release --no-restore --output /app -p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.12@sha256:222759b391a1aaf241166672c8f99b2d4ada452e7b5319f3c6e8f265a37b5ad4 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 AS runtime
 ARG BUILD_REVISION=unrecorded
 LABEL org.opencontainers.image.title="configrelease" \
       org.opencontainers.image.revision="$BUILD_REVISION"
