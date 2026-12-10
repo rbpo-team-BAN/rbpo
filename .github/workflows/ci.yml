@@ -60,7 +60,7 @@ jobs:
           --report-xunit-trx --results-directory "$GITHUB_WORKSPACE/TestResults"
 
       - name: Upload evidence
-        if: always() && steps.token-check.outcome == 'success'
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tests-${{ github.sha }}-${{ github.run_attempt }}
@@ -94,7 +94,7 @@ jobs:
             --json --output evidence/semgrep.json src Dockerfile
 
       - name: Upload evidence
-        if: always() && steps.token-check.outcome == 'success'
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sast-${{ github.sha }}-${{ github.run_attempt }}
@@ -127,7 +127,7 @@ jobs:
             --report-format json --report-path /out/gitleaks.json
 
       - name: Upload evidence
-        if: always() && steps.token-check.outcome == 'success'
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: secrets-${{ github.sha }}-${{ github.run_attempt }}
@@ -200,7 +200,7 @@ jobs:
         run: docker compose down --volumes
 
       - name: Upload evidence
-        if: always() && steps.token-check.outcome == 'success'
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-${{ github.sha }}-${{ github.run_attempt }}

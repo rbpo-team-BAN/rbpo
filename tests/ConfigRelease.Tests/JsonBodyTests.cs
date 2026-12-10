@@ -93,7 +93,7 @@ public sealed class JsonBodyTests : IDisposable
     [Theory]
     [InlineData("""{"configId":"checkout","environment":"dev","configId":"payments"}""", "configId")]
     [InlineData("""{"configId":"checkout","environment":"dev","x":{"a":1,"a":2}}""", "a")]
-    [InlineData("""{"configId":"checkout","environment":"dev","environment":"prod"}""", "environment")] // после декодирования
+    [InlineData("""{"configId":"checkout","environment":"dev","\u0065nvironment":"prod"}""", "environment")] // повтор после декодирования \u0065
     public async Task Duplicate_key_is_400(string body, string field)
     {
         await AssertError(await Send(body), HttpStatusCode.BadRequest, $$"""{"code":"duplicate_key","field":"{{field}}"}""");
