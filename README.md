@@ -11,5 +11,6 @@
 - [Анализ повышенного уровня EK1](docs/advanced-analysis.md).
 - [Реестр находок и решений](docs/findings-register.md).
 - [Решение о выпуске и условия допуска](docs/release-decision.md).
+- Цепочки подтверждения свойств: [запрет самоапрува в prod](docs/prod-self-approval.md), [автор предложения из токена](docs/submit-author.md).
 - [Вклад участников](CONTRIBUTIONS.md).
 - [Архитектура и контракт API ConfigRelease (RFC 0001)](docs/rfcs/0001-configrelease-architecture.md).
