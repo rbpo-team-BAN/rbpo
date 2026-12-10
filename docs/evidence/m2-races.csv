@@ -1,0 +1,121 @@
+mode,run,case,outcome,error
+immediate,1,D02_P1_Concurrent_approvals(disjoint: False),Passed,
+immediate,1,D02_P1_Concurrent_approvals(disjoint: True),Passed,
+immediate,1,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+immediate,1,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Passed,
+immediate,1,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+immediate,1,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Passed,
+immediate,2,D02_P1_Concurrent_approvals(disjoint: False),Passed,
+immediate,2,D02_P1_Concurrent_approvals(disjoint: True),Passed,
+immediate,2,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+immediate,2,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Passed,
+immediate,2,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+immediate,2,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Passed,
+immediate,3,D02_P1_Concurrent_approvals(disjoint: False),Passed,
+immediate,3,D02_P1_Concurrent_approvals(disjoint: True),Passed,
+immediate,3,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+immediate,3,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Passed,
+immediate,3,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+immediate,3,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Passed,
+immediate,4,D02_P1_Concurrent_approvals(disjoint: False),Passed,
+immediate,4,D02_P1_Concurrent_approvals(disjoint: True),Passed,
+immediate,4,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+immediate,4,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Passed,
+immediate,4,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+immediate,4,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Passed,
+immediate,5,D02_P1_Concurrent_approvals(disjoint: False),Passed,
+immediate,5,D02_P1_Concurrent_approvals(disjoint: True),Passed,
+immediate,5,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+immediate,5,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Passed,
+immediate,5,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+immediate,5,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Passed,
+immediate,6,D02_P1_Concurrent_approvals(disjoint: False),Passed,
+immediate,6,D02_P1_Concurrent_approvals(disjoint: True),Passed,
+immediate,6,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+immediate,6,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Passed,
+immediate,6,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+immediate,6,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Passed,
+immediate,7,D02_P1_Concurrent_approvals(disjoint: False),Passed,
+immediate,7,D02_P1_Concurrent_approvals(disjoint: True),Passed,
+immediate,7,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+immediate,7,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Passed,
+immediate,7,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+immediate,7,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Passed,
+immediate,8,D02_P1_Concurrent_approvals(disjoint: False),Passed,
+immediate,8,D02_P1_Concurrent_approvals(disjoint: True),Passed,
+immediate,8,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+immediate,8,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Passed,
+immediate,8,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+immediate,8,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Passed,
+immediate,9,D02_P1_Concurrent_approvals(disjoint: False),Passed,
+immediate,9,D02_P1_Concurrent_approvals(disjoint: True),Passed,
+immediate,9,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+immediate,9,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Passed,
+immediate,9,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+immediate,9,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Passed,
+immediate,10,D02_P1_Concurrent_approvals(disjoint: False),Passed,
+immediate,10,D02_P1_Concurrent_approvals(disjoint: True),Passed,
+immediate,10,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+immediate,10,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Passed,
+immediate,10,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+immediate,10,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Passed,
+deferred,1,D02_P1_Concurrent_approvals(disjoint: False),Failed,"Assert.Contains() Failure: Item not found in collection Collection: [InternalServerError, OK] Not found: Conflict"
+deferred,1,D02_P1_Concurrent_approvals(disjoint: True),Failed,Assert.All() Failure: 1 out of 2 items in the collection did not pass. [1]: Item: InternalServerError Error: Assert.Equal() Failure: Values differ Expected: OK Actual: InternalServerError
+deferred,1,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+deferred,1,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 200 Actual: 500
+deferred,1,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+deferred,1,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 409 Actual: 500
+deferred,2,D02_P1_Concurrent_approvals(disjoint: False),Failed,"Assert.Contains() Failure: Item not found in collection Collection: [InternalServerError, OK] Not found: Conflict"
+deferred,2,D02_P1_Concurrent_approvals(disjoint: True),Failed,Assert.All() Failure: 1 out of 2 items in the collection did not pass. [0]: Item: InternalServerError Error: Assert.Equal() Failure: Values differ Expected: OK Actual: InternalServerError
+deferred,2,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+deferred,2,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 200 Actual: 500
+deferred,2,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+deferred,2,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 409 Actual: 500
+deferred,3,D02_P1_Concurrent_approvals(disjoint: False),Failed,"Assert.Contains() Failure: Item not found in collection Collection: [InternalServerError, OK] Not found: Conflict"
+deferred,3,D02_P1_Concurrent_approvals(disjoint: True),Failed,Assert.All() Failure: 1 out of 2 items in the collection did not pass. [1]: Item: InternalServerError Error: Assert.Equal() Failure: Values differ Expected: OK Actual: InternalServerError
+deferred,3,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+deferred,3,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 200 Actual: 500
+deferred,3,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+deferred,3,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 409 Actual: 500
+deferred,4,D02_P1_Concurrent_approvals(disjoint: False),Failed,"Assert.Contains() Failure: Item not found in collection Collection: [OK, InternalServerError] Not found: Conflict"
+deferred,4,D02_P1_Concurrent_approvals(disjoint: True),Failed,Assert.All() Failure: 1 out of 2 items in the collection did not pass. [0]: Item: InternalServerError Error: Assert.Equal() Failure: Values differ Expected: OK Actual: InternalServerError
+deferred,4,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+deferred,4,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 200 Actual: 500
+deferred,4,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+deferred,4,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 409 Actual: 500
+deferred,5,D02_P1_Concurrent_approvals(disjoint: False),Failed,"Assert.Contains() Failure: Item not found in collection Collection: [InternalServerError, OK] Not found: Conflict"
+deferred,5,D02_P1_Concurrent_approvals(disjoint: True),Failed,Assert.All() Failure: 1 out of 2 items in the collection did not pass. [0]: Item: InternalServerError Error: Assert.Equal() Failure: Values differ Expected: OK Actual: InternalServerError
+deferred,5,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+deferred,5,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 200 Actual: 500
+deferred,5,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+deferred,5,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 409 Actual: 500
+deferred,6,D02_P1_Concurrent_approvals(disjoint: False),Failed,"Assert.Contains() Failure: Item not found in collection Collection: [OK, InternalServerError] Not found: Conflict"
+deferred,6,D02_P1_Concurrent_approvals(disjoint: True),Failed,Assert.All() Failure: 1 out of 2 items in the collection did not pass. [0]: Item: InternalServerError Error: Assert.Equal() Failure: Values differ Expected: OK Actual: InternalServerError
+deferred,6,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+deferred,6,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 200 Actual: 500
+deferred,6,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+deferred,6,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 409 Actual: 500
+deferred,7,D02_P1_Concurrent_approvals(disjoint: False),Failed,"Assert.Contains() Failure: Item not found in collection Collection: [InternalServerError, OK] Not found: Conflict"
+deferred,7,D02_P1_Concurrent_approvals(disjoint: True),Failed,Assert.All() Failure: 1 out of 2 items in the collection did not pass. [0]: Item: InternalServerError Error: Assert.Equal() Failure: Values differ Expected: OK Actual: InternalServerError
+deferred,7,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+deferred,7,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 200 Actual: 500
+deferred,7,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+deferred,7,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 409 Actual: 500
+deferred,8,D02_P1_Concurrent_approvals(disjoint: False),Failed,"Assert.Contains() Failure: Item not found in collection Collection: [OK, InternalServerError] Not found: Conflict"
+deferred,8,D02_P1_Concurrent_approvals(disjoint: True),Failed,Assert.All() Failure: 1 out of 2 items in the collection did not pass. [1]: Item: InternalServerError Error: Assert.Equal() Failure: Values differ Expected: OK Actual: InternalServerError
+deferred,8,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+deferred,8,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 200 Actual: 500
+deferred,8,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+deferred,8,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 409 Actual: 500
+deferred,9,D02_P1_Concurrent_approvals(disjoint: False),Failed,"Assert.Contains() Failure: Item not found in collection Collection: [InternalServerError, OK] Not found: Conflict"
+deferred,9,D02_P1_Concurrent_approvals(disjoint: True),Failed,Assert.All() Failure: 1 out of 2 items in the collection did not pass. [1]: Item: InternalServerError Error: Assert.Equal() Failure: Values differ Expected: OK Actual: InternalServerError
+deferred,9,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+deferred,9,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 200 Actual: 500
+deferred,9,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Passed,
+deferred,9,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 409 Actual: 500
+deferred,10,D02_P1_Concurrent_approvals(disjoint: False),Failed,"Assert.Contains() Failure: Item not found in collection Collection: [OK, InternalServerError] Not found: Conflict"
+deferred,10,D02_P1_Concurrent_approvals(disjoint: True),Failed,Assert.All() Failure: 1 out of 2 items in the collection did not pass. [1]: Item: InternalServerError Error: Assert.Equal() Failure: Values differ Expected: OK Actual: InternalServerError
+deferred,10,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""remove"", firstCode: 200, secondCode: 200)",Passed,
+deferred,10,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""approve"", second: ""withdraw"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 200 Actual: 500
+deferred,10,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""remove"", second: ""approve"", firstCode: 200, secondCode: 403)",Failed,Assert.Equal() Failure: Values differ Expected: 403 Actual: 500
+deferred,10,"D02_P4_P6_Concurrent_commands_respect_writer_order(first: ""withdraw"", second: ""approve"", firstCode: 200, secondCode: 409)",Failed,Assert.Equal() Failure: Values differ Expected: 409 Actual: 500

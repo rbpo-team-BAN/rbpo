@@ -69,8 +69,8 @@ public sealed class TestHost : WebApplicationFactory<Program>
     }));
 
     /// <summary>
-    /// Добавляет предложение и событие истории прямо в базу. Отправка (O4) реализуется отдельно,
-    /// а для проверок чтения нужны существующие предложения.
+    /// Добавляет предложение и событие истории прямо в базу, минуя O4.
+    /// Так тест задаёт любой драфт, в том числе по старой базовой версии.
     /// </summary>
     public long AddProposal(string config, Env env, string authorLogin, string changesJson = """{"retryCount":{"old":3,"new":4}}""", int baseVersion = 1)
     {
@@ -122,7 +122,15 @@ public sealed class TestHost : WebApplicationFactory<Program>
         SqliteConnection.ClearAllPools();
         foreach (var suffix in new[] { "", "-wal", "-shm" })
         {
-            File.Delete(DbPath + suffix);
+            // На Windows файл иногда ещё держит другой процесс (антивирус, индексатор).
+            // Это временный файл в %TEMP%: тест уже проверил всё, поэтому ошибку удаления пропускаем.
+            try
+            {
+                File.Delete(DbPath + suffix);
+            }
+            catch (IOException)
+            {
+            }
         }
     }
 }
