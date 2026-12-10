@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net.Http.Headers;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Unicode;
@@ -15,6 +16,8 @@ namespace ConfigRelease.Api.Http;
 /// 3. Только после этого тело привязывается к записи запроса TRequest: обязательные поля есть,
 ///    типы точные (строка "5" не число, 5.0 не целое), затем TRequest.InvalidField() проверяет значения.
 /// Лишние поля тела игнорируются: модель запроса состоит только из своих полей (D-04).
+/// Исключение - запросы с [JsonUnmappedMemberHandling(Disallow)]: в них лишнее поле в корне даёт 400
+/// unknown_field с именем поля. Так RFC 0001 требует для отправки предложения (O4).
 /// </summary>
 public static class JsonBody
 {
@@ -29,6 +32,8 @@ public static class JsonBody
     };
 
     private static readonly ConcurrentDictionary<Type, string[]> RequiredFields = new();
+
+    private static readonly ConcurrentDictionary<Type, string[]?> AllowedFields = new();
 
     /// <summary>Читает, проверяет и привязывает тело. Возвращает либо запрос, либо готовый ответ об ошибке.</summary>
     public static async Task<(TRequest? Request, IResult? Error)> ReadAsync<TRequest>(HttpRequest request, CancellationToken ct)
@@ -77,6 +82,19 @@ public static class JsonBody
     {
         using (var document = JsonDocument.Parse(bytes))
         {
+            // Лишнее поле называем по имени. Сериализатор отклонил бы его без имени поля.
+            var allowed = AllowedFieldsOf(typeof(TRequest));
+            if (allowed is not null)
+            {
+                foreach (var property in document.RootElement.EnumerateObject())
+                {
+                    if (!allowed.Contains(property.Name, StringComparer.Ordinal))
+                    {
+                        return (default, ApiErrors.BadRequest("unknown_field", property.Name));
+                    }
+                }
+            }
+
             // Отсутствующее обязательное поле называем по имени: сериализатор сообщил бы только тип.
             foreach (var field in RequiredFieldsOf(typeof(TRequest)))
             {
@@ -118,6 +136,29 @@ public static class JsonBody
             .Where(p => !p.HasDefaultValue)
             .Select(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name!))
             .ToArray());
+    }
+
+    /// <summary>
+    /// Все поля основного конструктора в camelCase, если тип запрещает лишние поля.
+    /// Для остальных типов null: лишние поля игнорируются.
+    /// </summary>
+    private static string[]? AllowedFieldsOf(Type type)
+    {
+        return AllowedFields.GetOrAdd(type, t =>
+        {
+            var handling = t.GetCustomAttribute<JsonUnmappedMemberHandlingAttribute>()?.UnmappedMemberHandling;
+            if (handling != JsonUnmappedMemberHandling.Disallow)
+            {
+                return null;
+            }
+
+            return t.GetConstructors()
+                .OrderByDescending(c => c.GetParameters().Length)
+                .First()
+                .GetParameters()
+                .Select(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name ?? ""))
+                .ToArray();
+        });
     }
 
     private static bool IsJsonContentType(string? contentType)

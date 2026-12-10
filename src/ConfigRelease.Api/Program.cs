@@ -71,6 +71,7 @@ app.MapGet("/health", () => Results.Json(new HealthDto("ok", "ConfigRelease"), A
     .AllowAnonymous();
 
 app.MapReadEndpoints();
+app.MapProposalSubmit();
 app.MapProposalDecisions();
 app.MapApproverEndpoints();
 app.MapConsumerEndpoints();
