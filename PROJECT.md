@@ -439,8 +439,16 @@ CI запускается на каждый push и PR. Каждая задач�
 | `sast` | SAST по `src` и `Dockerfile`, правила `p/csharp` и `p/dockerfile` | Semgrep CE 1.175.0 | `semgrep.json` |
 | `secrets` | секреты во всей истории всех веток, значения скрыты | Gitleaks 8.30.1 | `gitleaks.json` |
 | `image-and-components` | стенд отвечает; SBOM образа; SCA по lock-файлам; скан образа | Syft 1.57.1, Trivy 0.76.2 | `image.cdx.json`, `sca.json`, `image-scan.json`, `sbom-sca.json` |
+| `dast` | DAST стенда по описанию API под токенами ролей `editor`, `admin`, `client`; покрытие по журналу сервера | ZAP 2.17.1 (архив, сверка SHA-256), [dast/run-dast.sh](dast/run-dast.sh) | `zap-<роль>.json`, `zap-<роль>.html`, `coverage-<роль>.json`, `scenario-editor.json`, `server-log.txt`, `dast-log.txt` |
 
-Образы сканеров закреплены по digest в [ci.yml](.github/workflows/ci.yml). Команды из шагов `run` этого файла работают и локально из корня репозитория. CI падает при упавшем тесте или найденном секрете. Остальные находки сканеров команда разбирает в реестре находок.
+Образы сканеров закреплены по digest в [ci.yml](.github/workflows/ci.yml), архив ZAP - по SHA-256. Команды из шагов `run` этого файла работают и локально из корня репозитория. DAST локально (нужны Java 17+, `jq`, `python3` и распакованный ZAP):
+
+```sh
+DAST_SERVER_LOG_CMD='docker compose logs --no-color api' \
+  dast/run-dast.sh <каталог ZAP> http://127.0.0.1:5080 <seed-tokens.json из тома стенда> evidence/dast
+```
+
+CI падает при упавшем тесте, найденном секрете или DAST, не прошедшем вход (1 % ответов 401 или больше), сценарий O4 → O2 → O5 с ответами не 201, 200, 403 или токен стенда в отчётах DAST; отчёты с токеном не загружаются. Остальные находки сканеров команда разбирает в реестре находок.
 
 ### Порядок проверок запроса
 

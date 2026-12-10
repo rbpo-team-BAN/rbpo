@@ -16,6 +16,10 @@ env:
   GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
   SYFT_IMAGE: anchore/syft:v1.57.1@sha256:03215d0e98b661d0ecbc8575dbc14d65be1743b5de5df6410aecb7e80f95b060
   TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+  # ZAP для DAST: официальный архив выпуска, сверяется с SHA-256 из списка версий ZAP (ZapVersions.xml).
+  ZAP_VERSION: "2.17.1"
+  ZAP_URL: https://github.com/zaproxy/zaproxy/releases/download/v2.17.1/ZAP_2.17.1_Linux.tar.gz
+  ZAP_SHA256: 422ef5424c291a6ed7154894e83df3f4e6fbad511465c0ceaf0fc47b0eb24a58
 
 jobs:
   build-and-test:
@@ -56,7 +60,7 @@ jobs:
           --report-xunit-trx --results-directory "$GITHUB_WORKSPACE/TestResults"
 
       - name: Upload evidence
-        if: always()
+        if: always() && steps.token-check.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tests-${{ github.sha }}-${{ github.run_attempt }}
@@ -90,7 +94,7 @@ jobs:
             --json --output evidence/semgrep.json src Dockerfile
 
       - name: Upload evidence
-        if: always()
+        if: always() && steps.token-check.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sast-${{ github.sha }}-${{ github.run_attempt }}
@@ -123,7 +127,7 @@ jobs:
             --report-format json --report-path /out/gitleaks.json
 
       - name: Upload evidence
-        if: always()
+        if: always() && steps.token-check.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: secrets-${{ github.sha }}-${{ github.run_attempt }}
@@ -196,10 +200,88 @@ jobs:
         run: docker compose down --volumes
 
       - name: Upload evidence
-        if: always()
+        if: always() && steps.token-check.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-${{ github.sha }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 90
+
+  # DAST: ZAP по описанию API стенда под токенами трёх ролей (dast/run-dast.sh).
+  # Стенд изолирован: порт опубликован только на 127.0.0.1, данные учебные, том удаляется после задачи.
+  # Задача падает, если скан не прошёл вход (1 % ответов 401 или больше), сценарий O4 -> O2 -> O5
+  # получил не те коды или токен попал в отчёт. Отчёты с токеном не загружаются.
+  # Находки ZAP CI не останавливают: команда разбирает их в реестре.
+  dast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download ZAP
+        run: |
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/zap.tar.gz" "$ZAP_URL"
+          echo "$ZAP_SHA256  $RUNNER_TEMP/zap.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/zap.tar.gz" -C "$RUNNER_TEMP"
+
+      - name: Build image and start stand
+        run: |
+          BUILD_REVISION="$(git rev-parse HEAD)"
+          export BUILD_REVISION
+          docker compose up --build --detach
+          for _ in $(seq 1 30); do
+            curl --fail --silent http://127.0.0.1:5080/health && break
+            sleep 1
+          done
+
+      # Токены читаются из тома стенда в файл с правами 0600 и скрываются в журнале CI.
+      - name: ZAP scan
+        run: |
+          set -o pipefail
+          umask 077
+          docker compose exec -T api cat /app/data/seed-tokens.json > "$RUNNER_TEMP/tokens.json"
+          jq -r '.users[], .serviceClients[]' "$RUNNER_TEMP/tokens.json" | while read -r token; do echo "::add-mask::$token"; done
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          mkdir -p evidence
+          {
+            echo "checked_commit=$(git rev-parse HEAD)"
+            echo "image_id=$(docker image inspect configrelease:local --format '{{.Id}}')"
+            echo "zap=$ZAP_VERSION $ZAP_SHA256"
+            echo "java=$(java -version 2>&1 | head -1)"
+          } > evidence/run-info.txt
+          DAST_SERVER_LOG_CMD='docker compose logs --no-color api' \
+            dast/run-dast.sh "$RUNNER_TEMP/ZAP_$ZAP_VERSION" http://127.0.0.1:5080 "$RUNNER_TEMP/tokens.json" evidence \
+            | tee evidence/dast-log.txt
+
+      # Итоговая сверка: все выданные токены из временного файла ищутся во всех отчётах и в сыром
+      # журнале сервера. Печатаются только имена файлов. Если совпадение есть или файла токенов нет,
+      # шаг падает, и артефакт не загружается.
+      - name: Check tokens in evidence
+        id: token-check
+        if: always()
+        run: |
+          set -o pipefail
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/tokens.json"' EXIT
+          mkdir -p evidence
+          docker compose logs --no-color api > evidence/server-log.txt
+          dast/check-tokens.sh "$RUNNER_TEMP/tokens.json" evidence
+          (cd evidence && sha256sum ./* > report-sha256.txt)
+
+      - name: Stop stand
+        if: always()
+        run: docker compose down --volumes
+
+      - name: Upload evidence
+        if: always() && steps.token-check.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dast-${{ github.sha }}-${{ github.run_attempt }}
           path: evidence/
           if-no-files-found: warn
           retention-days: 90

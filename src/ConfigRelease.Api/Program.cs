@@ -41,7 +41,7 @@ builder.Services.AddAuthorizationBuilder()
 // Числа в JSON не читаются из строк: "5" не равно 5 (D-03). Это же правило попадает в OpenAPI.
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict);
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options => options.AddRequestExamples());
 
 var app = builder.Build();
 

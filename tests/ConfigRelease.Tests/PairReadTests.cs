@@ -145,6 +145,50 @@ public sealed class PairReadTests : IDisposable
         Assert.Equal(host.UserId("bob"), current.GetProperty("publishedBy").GetInt64());
     }
 
+    // D-04-P1 целиком: A - редактор checkout. В payments, где у A нет назначений, есть предложение;
+    // в (checkout, dev) нет версии 3. Чтение предложения и версии, апрув и отклонение чужого предложения
+    // получают «не найдено», данные payments не возвращаются, предметное состояние не меняется.
+    // Свои объекты те же запросы находят. Механизм - фильтр пары в Access.ReadablePairs.
+    [Fact]
+    public async Task D04_P1_Object_is_found_by_id_and_pair_together()
+    {
+        var alice = host.UserClient("alice");
+        var foreign = host.AddProposal("payments", Env.Dev, "erin", """{"minPoolSize":{"old":2,"new":3}}""");
+        var own = host.AddProposal("checkout", Env.Dev, "bob");
+        var missing = host.WithDb(db => db.Proposals.Max(p => p.Id)) + 100;
+        var notFound = await (await alice.PostJsonAsync("/proposals/get", new { proposalId = missing }))
+            .Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("""{"code":"not_found"}""", notFound);
+
+        // Негативная: все обращения к чужому предложению и к несуществующей версии - тот же ответ 404.
+        var before = host.StateSnapshot();
+        var foreignRequests = new (string Path, object Body)[]
+        {
+            ("/proposals/get", new { proposalId = foreign }),
+            ("/versions/get", new { configId = "checkout", environment = "dev", number = 3 }),
+            ("/proposals/approve", new { proposalId = foreign }),
+            ("/proposals/reject", new { proposalId = foreign, reason = "чужое" }),
+        };
+        foreach (var (path, body) in foreignRequests)
+        {
+            var response = await alice.PostJsonAsync(path, body);
+            await response.AssertStatusAsync(HttpStatusCode.NotFound);
+            Assert.Equal(notFound, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        }
+
+        Assert.Equal(before, host.StateSnapshot());
+
+        // Позитивная: версию и предложение своей пары alice находит и может отклонить предложение в dev.
+        await (await alice.PostJsonAsync("/versions/get", new { configId = "checkout", environment = "dev", number = 1 }))
+            .AssertStatusAsync(HttpStatusCode.OK);
+        var read = await alice.PostJsonAsync("/proposals/get", new { proposalId = own });
+        await read.AssertStatusAsync(HttpStatusCode.OK);
+        Assert.Equal(own, (await read.JsonAsync()).GetProperty("id").GetInt64());
+        var rejected = await alice.PostJsonAsync("/proposals/reject", new { proposalId = own, reason = "своё" });
+        await rejected.AssertStatusAsync(HttpStatusCode.OK);
+        Assert.Equal("rejected", (await rejected.JsonAsync()).GetProperty("status").GetString());
+    }
+
     // D-04-P1: объект ищется по ID вместе с доступной парой. Версии 3 нет - 404, чужой драфт - тот же 404.
     [Fact]
     public async Task Object_lookup_is_bound_to_accessible_pair()
