@@ -66,5 +66,12 @@ public sealed class OpenApiTests : IDisposable
         Assert.Equal(2, Property("/approvers/add", "userId").GetProperty("examples")[0].GetInt64());
         Assert.True(Property("/consumer/configs/current", "includeSchema").GetProperty("examples")[0].GetBoolean());
         Assert.Equal("Проверка DAST", Property("/proposals/reject", "reason").GetProperty("examples")[0].GetString());
+
+        // O4: базовая версия 1 и изменение retryCount 3 -> 4 проходят схему checkout,
+        // поэтому скан создаёт предложения и доходит до O2, O5, O6, O11 на них.
+        Assert.Equal(1, Property("/proposals/create", "baseVersion").GetProperty("examples")[0].GetInt32());
+        using var expectedChanges = JsonDocument.Parse("""{"retryCount":{"old":3,"new":4}}""");
+        Assert.True(JsonElement.DeepEquals(expectedChanges.RootElement,
+            Property("/proposals/create", "changes").GetProperty("examples")[0]));
     }
 }

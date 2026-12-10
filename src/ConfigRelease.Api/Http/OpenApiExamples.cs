@@ -29,12 +29,17 @@ public static class OpenApiExamples
                     schema.Enum = [JsonValue.Create("dev"), JsonValue.Create("prod")];
                     schema.Examples = [JsonValue.Create("prod")];
                     break;
+                case "baseVersion":
                 case "number":
                 case "proposalId":
                     schema.Examples = [JsonValue.Create(1)];
                     break;
                 case "userId":
                     schema.Examples = [JsonValue.Create(2)];
+                    break;
+                case "changes":
+                    // Изменение, которое проходит схему checkout и начальное значение retryCount = 3.
+                    schema.Examples = [new JsonObject { ["retryCount"] = new JsonObject { ["old"] = 3, ["new"] = 4 } }];
                     break;
                 case "reason":
                     schema.Examples = [JsonValue.Create("Проверка DAST")];
