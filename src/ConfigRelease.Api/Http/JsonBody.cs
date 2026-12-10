@@ -227,7 +227,7 @@ public static class JsonBody
                         scopes.Pop();
                         break;
                     case JsonTokenType.PropertyName:
-                        // Имена сравниваются после декодирования JSON-строк: "a" и "a" - одно имя.
+                        // Имена сравниваются после декодирования JSON-строк: "\u0061" и "a" - одно имя.
                         var name = reader.GetString()!;
                         if (!scopes.Peek()!.Add(name))
                         {
