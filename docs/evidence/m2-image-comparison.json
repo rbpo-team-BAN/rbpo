@@ -1,76 +1,153 @@
 {
-  "default": {
-    "reportSha256": "f9c19f6aef1805e036e7bd4c15cd1e2872f42416607651b373f6310689f00b79",
-    "imageConfigId": "sha256:85ab6280feb88c7829e1d7d9252f6aa055ff1ecbd069b063a5ba11fb2add09c2",
-    "targets": [
-      {
-        "target": "/input.tar (ubuntu 24.04)",
-        "type": "ubuntu",
-        "severityCounts": {
-          "MEDIUM": 50,
-          "LOW": 5
-        },
-        "highOrCritical": []
+  "commit": "ee33fccdcf2ffc1259bb6eb7d77437911c85a86f",
+  "platform": "linux/amd64",
+  "scanner": "Trivy 0.76.2",
+  "vulnerabilityDbUpdatedAtUtc": "2026-12-10T09:47:28.59110995Z",
+  "images": {
+    "targeted": {
+      "imageId": "sha256:29ba21fc7f2e9acba0aedc6040671f1bacba08819633956b3e45a067c49d88c2",
+      "trivyImageConfigId": "sha256:37285704f2b8348b676687c5483afe93fe638642ac467f9c2c596c00ce9f44e1",
+      "trivyReportSha256": "1a33b0d287cd09c70304909612e7c974f7c489e6e6d6b714157e007562373d36",
+      "libcPackages": {
+        "libc6:amd64": "2.39-0ubuntu8.13",
+        "libc-bin": "2.39-0ubuntu8.13"
       },
-      {
-        "target": "app/ConfigRelease.Api.deps.json",
-        "type": "dotnet-core",
-        "severityCounts": {},
-        "highOrCritical": []
+      "ubuntuFindingCounts": {
+        "MEDIUM": 50,
+        "LOW": 5
       },
-      {
-        "target": "usr/share/dotnet/shared/Microsoft.AspNetCore.App/10.0.16/Microsoft.AspNetCore.App.deps.json",
-        "type": "dotnet-core",
-        "severityCounts": {},
-        "highOrCritical": []
-      },
-      {
-        "target": "usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/Microsoft.NETCore.App.deps.json",
-        "type": "dotnet-core",
-        "severityCounts": {},
-        "highOrCritical": []
+      "httpCheck": {
+        "health": 200,
+        "unauthenticated": 401,
+        "create": 201,
+        "selfApprove": 403,
+        "approve": 200,
+        "read": 200,
+        "version": 2,
+        "retryCount": 4
       }
-    ]
+    },
+    "upgrade": {
+      "imageId": "sha256:ed70cfc1e5608708386f1064a8de06049c1d6e62fc3029606655f5a7e25fc04b",
+      "trivyImageConfigId": "sha256:3323b97181580184d4c46defac70479be8fabd957971da138f67607893b30e20",
+      "trivyReportSha256": "51f95f52bf7f4486981ce0146684f4b9c3a534a673fd644351d00c7537102839",
+      "libcPackages": {
+        "libc6:amd64": "2.39-0ubuntu8.13",
+        "libc-bin": "2.39-0ubuntu8.13"
+      },
+      "ubuntuFindingCounts": {
+        "MEDIUM": 40,
+        "LOW": 5
+      },
+      "httpCheck": {
+        "health": 200,
+        "unauthenticated": 401,
+        "create": 201,
+        "selfApprove": 403,
+        "approve": 200,
+        "read": 200,
+        "version": 2,
+        "retryCount": 4
+      }
+    }
   },
-  "chiseled": {
-    "reportSha256": "bb0508e5df1b8dd7a0ba9b1a874f191025ea044006e11005d678e700ccb7fbde",
-    "imageConfigId": "sha256:357ededdec0f5e234e9b8795f810b5ce1089e9576b78f91f451126956e89b8bc",
-    "targets": [
-      {
-        "target": "/input.tar (ubuntu 24.04)",
-        "type": "ubuntu",
-        "severityCounts": {
-          "MEDIUM": 30,
-          "HIGH": 1
-        },
-        "highOrCritical": [
-          {
-            "VulnerabilityID": "CVE-2026-136270",
-            "PkgName": "libc6",
-            "InstalledVersion": "2.39-0ubuntu8.12",
-            "FixedVersion": "2.39-0ubuntu8.13",
-            "Severity": "HIGH"
-          }
-        ]
-      },
-      {
-        "target": "app/ConfigRelease.Api.deps.json",
-        "type": "dotnet-core",
-        "severityCounts": {},
-        "highOrCritical": []
-      },
-      {
-        "target": "usr/share/dotnet/shared/Microsoft.AspNetCore.App/10.0.16/Microsoft.AspNetCore.App.deps.json",
-        "type": "dotnet-core",
-        "severityCounts": {},
-        "highOrCritical": []
-      },
-      {
-        "target": "usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/Microsoft.NETCore.App.deps.json",
-        "type": "dotnet-core",
-        "severityCounts": {},
-        "highOrCritical": []
-      }
-    ]
-  }
+  "additionalPackageUpdates": [
+    {
+      "package": "bsdutils",
+      "targeted": "1:2.39.3-9ubuntu6.6",
+      "upgrade": "1:2.39.3-9ubuntu6.7"
+    },
+    {
+      "package": "libblkid1:amd64",
+      "targeted": "2.39.3-9ubuntu6.6",
+      "upgrade": "2.39.3-9ubuntu6.7"
+    },
+    {
+      "package": "libmount1:amd64",
+      "targeted": "2.39.3-9ubuntu6.6",
+      "upgrade": "2.39.3-9ubuntu6.7"
+    },
+    {
+      "package": "libsmartcols1:amd64",
+      "targeted": "2.39.3-9ubuntu6.6",
+      "upgrade": "2.39.3-9ubuntu6.7"
+    },
+    {
+      "package": "libuuid1:amd64",
+      "targeted": "2.39.3-9ubuntu6.6",
+      "upgrade": "2.39.3-9ubuntu6.7"
+    },
+    {
+      "package": "libzstd1:amd64",
+      "targeted": "1.5.5+dfsg2-2build1.1",
+      "upgrade": "1.5.5+dfsg2-2ubuntu0.1"
+    },
+    {
+      "package": "mount",
+      "targeted": "2.39.3-9ubuntu6.6",
+      "upgrade": "2.39.3-9ubuntu6.7"
+    },
+    {
+      "package": "tar",
+      "targeted": "1.35+dfsg-3ubuntu0.4",
+      "upgrade": "1.35+dfsg-3ubuntu0.5"
+    },
+    {
+      "package": "util-linux",
+      "targeted": "2.39.3-9ubuntu6.6",
+      "upgrade": "2.39.3-9ubuntu6.7"
+    }
+  ],
+  "findingsOnlyInTargetedImage": [
+    {
+      "package": "bsdutils",
+      "id": "CVE-2026-76642",
+      "severity": "MEDIUM"
+    },
+    {
+      "package": "libblkid1",
+      "id": "CVE-2026-76642",
+      "severity": "MEDIUM"
+    },
+    {
+      "package": "libmount1",
+      "id": "CVE-2026-76642",
+      "severity": "MEDIUM"
+    },
+    {
+      "package": "libsmartcols1",
+      "id": "CVE-2026-76642",
+      "severity": "MEDIUM"
+    },
+    {
+      "package": "libuuid1",
+      "id": "CVE-2026-76642",
+      "severity": "MEDIUM"
+    },
+    {
+      "package": "libzstd1",
+      "id": "CVE-2026-124851",
+      "severity": "MEDIUM"
+    },
+    {
+      "package": "mount",
+      "id": "CVE-2026-76642",
+      "severity": "MEDIUM"
+    },
+    {
+      "package": "tar",
+      "id": "CVE-2026-18477",
+      "severity": "MEDIUM"
+    },
+    {
+      "package": "tar",
+      "id": "CVE-2026-18508",
+      "severity": "MEDIUM"
+    },
+    {
+      "package": "util-linux",
+      "id": "CVE-2026-76642",
+      "severity": "MEDIUM"
+    }
+  ]
 }
