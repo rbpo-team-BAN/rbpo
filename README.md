@@ -9,5 +9,7 @@
 - [Модель угроз T](docs/threat-model.md).
 - [Проектные решения D, связи и будущие проверки](docs/design-decisions.md).
 - [Анализ повышенного уровня EK1](docs/advanced-analysis.md).
+- [Реестр находок и решений](docs/findings-register.md).
+- [Решение о выпуске и условия допуска](docs/release-decision.md).
 - [Вклад участников](CONTRIBUTIONS.md).
 - [Архитектура и контракт API ConfigRelease (RFC 0001)](docs/rfcs/0001-configrelease-architecture.md).
