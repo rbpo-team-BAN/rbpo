@@ -1,0 +1,71 @@
+# План DAST для ConfigRelease (ZAP Automation Framework).
+# Запускается из dast/run-dast.sh отдельно для каждой роли. Переменные окружения:
+#   TARGET       - адрес стенда, например http://127.0.0.1:5080
+#   OPENAPI_FILE - описание API, скачанное с токеном этой роли
+#   ROLE         - имя роли для имён отчётов
+#   REPORT_DIR   - каталог отчётов
+# Значение токена ZAP не подставляет из окружения в правила replacer, поэтому run-dast.sh
+# подставляет его вместо ${ZAP_TOKEN} во временную копию плана с правами 0600.
+# Область: только адреса стенда. Внешние адреса в контекст не входят.
+env:
+  contexts:
+    - name: configrelease
+      urls:
+        - ${TARGET}
+      includePaths:
+        - ${TARGET}/.*
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  # Токен роли в каждом запросе, в том числе при импорте описания и активном скане.
+  - type: replacer
+    parameters:
+      deleteAllRules: true
+    rules:
+      - description: bearer-token
+        matchType: req_header
+        matchString: Authorization
+        matchRegex: false
+        replacementString: Bearer ${ZAP_TOKEN}
+
+  # Все операции из описания API с телами по схемам запросов.
+  - type: openapi
+    parameters:
+      apiFile: ${OPENAPI_FILE}
+      targetUrl: ${TARGET}
+      context: configrelease
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+
+  - type: activeScan
+    parameters:
+      context: configrelease
+      maxScanDurationInMins: 20
+      # Один поток: запросы идут по очереди, и по журналу сервера каждый ответ
+      # однозначно сопоставляется со своим запросом (coverage.py).
+      threadPerHost: 1
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: ${REPORT_DIR}
+      reportFile: zap-${ROLE}.json
+    risks: [info, low, medium, high]
+    confidences: [falsepositive, low, medium, high, confirmed]
+
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: ${REPORT_DIR}
+      reportFile: zap-${ROLE}.html
+    risks: [info, low, medium, high]
+    confidences: [low, medium, high, confirmed]

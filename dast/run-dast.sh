@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# DAST ConfigRelease: ZAP по описанию API под токенами нескольких ролей.
+# Использование: dast/run-dast.sh <каталог ZAP> <адрес стенда> <seed-tokens.json> <каталог отчётов>
+# Пример:        DAST_SERVER_LOG_CMD='docker compose logs --no-color api' \
+#                dast/run-dast.sh .zap/ZAP_2.17.1 http://127.0.0.1:5080 tokens.json evidence/dast
+#
+# Роли выбраны так, чтобы покрыть все виды доступа из D-04:
+#   editor - alice: редактор и апрувер prod checkout (O1-O3, O7);
+#   admin  - admin: администратор без назначений на конфигурации (O7-O9);
+#   client - checkout-prod-app: сервисный клиент пары (checkout, prod) (O10).
+#
+# DAST_SERVER_LOG_CMD - команда, печатающая журнал сервера. По нему coverage.py считает,
+# сколько запросов скана пришло и какие коды ответов получила каждая операция.
+# Если больше 1 % запросов роли получили 401, скан шёл без входа, и скрипт завершается с ошибкой.
+#
+# Для каждой роли в каталоге отчётов появляются:
+#   zap-<роль>.json, zap-<роль>.html - находки ZAP;
+#   coverage-<роль>.json             - покрытие по журналу сервера;
+#   openapi-<роль>.json              - описание API от сервера;
+#   openapi-<роль>.zap.json          - то же описание с примерами в форме, понятной ZAP; по нему шёл скан.
+# Токены в отчёты не попадают: план с токеном лежит во временном каталоге с правами 0700
+# и удаляется, а отчёты после скана проверяются на наличие токена.
+set -euo pipefail
+
+zap_dir=$1
+target=${2%/}
+tokens_file=$3
+out_dir=$4
+here="$(cd "$(dirname "$0")" && pwd)"
+plan="$here/zap-plan.yaml"
+log_cmd=${DAST_SERVER_LOG_CMD:-}
+
+mkdir -p "$out_dir"
+work=$(mktemp -d)
+chmod 700 "$work"
+trap 'rm -rf "$work"' EXIT
+
+roles=("editor:.users.alice" "admin:.users.admin" "client:.serviceClients[\"checkout-prod-app\"]")
+
+for spec in "${roles[@]}"; do
+  role=${spec%%:*}
+  token=$(jq -r "${spec#*:}" "$tokens_file")
+  if [[ ! "$token" =~ ^[A-Za-z0-9_-]{43}$ ]]; then
+    echo "Нет токена роли $role в $tokens_file" >&2
+    exit 1
+  fi
+
+  # Описание API требует токен, поэтому скачивается заранее с токеном этой роли.
+  curl --fail --silent --show-error -H "Authorization: Bearer $token" \
+    "$target/openapi/v1.json" -o "$out_dir/openapi-$role.json"
+
+  # Импорт OpenAPI в ZAP понимает пример поля только в виде "example" из OpenAPI 3.0,
+  # а для перечисления берёт первое значение. Сервер публикует OpenAPI 3.1 с "examples",
+  # поэтому для ZAP пример дописывается полем "example" и ставится первым в "enum".
+  # Без этого ZAP строит тела вида {"configId":"John Doe"} и не доходит дальше проверки прав.
+  jq 'walk(if type == "object" and (.examples | type) == "array" and (.examples | length) > 0
+           then . + {example: .examples[0]}
+                + (if has("enum") then {enum: ([.examples[0]] + (.enum - [.examples[0]]))} else {} end)
+           else . end)' "$out_dir/openapi-$role.json" > "$out_dir/openapi-$role.zap.json"
+
+  # ZAP не подставляет переменные окружения в правила replacer, поэтому токен
+  # вписывается во временную копию плана, доступную только текущему пользователю.
+  (umask 077 && sed "s|\${ZAP_TOKEN}|$token|" "$plan" > "$work/plan-$role.yaml")
+
+  log_lines=0
+  if [[ -n "$log_cmd" ]]; then
+    log_lines=$(bash -c "$log_cmd" | wc -l)
+  fi
+
+  echo "== DAST: роль $role"
+  TARGET="$target" OPENAPI_FILE="$out_dir/openapi-$role.zap.json" ROLE="$role" REPORT_DIR="$out_dir" \
+    "$zap_dir/zap.sh" -cmd -dir "$work/home-$role" -silent -autorun "$work/plan-$role.yaml"
+  rm -f "$work/plan-$role.yaml"
+
+  if [[ -n "$log_cmd" ]]; then
+    bash -c "$log_cmd" | tail -n "+$((log_lines + 1))" | python3 "$here/coverage.py" > "$out_dir/coverage-$role.json"
+    jq -e '.requests > 0 and (.unauthenticated401 * 100 <= .requests)' "$out_dir/coverage-$role.json" > /dev/null || {
+      echo "Роль $role: скан не прошёл вход (см. coverage-$role.json)" >&2
+      exit 1
+    }
+  fi
+
+  if grep -rqF -- "$token" "$out_dir"; then
+    echo "Токен роли $role попал в отчёт" >&2
+    exit 1
+  fi
+done
+
+# Сводка: находки по уровням риска и покрытие по журналу сервера.
+for role in editor admin client; do
+  jq -r --arg role "$role" '
+    [.site[]?.alerts[]? | .riskdesc | split(" ")[0]] as $risks
+    | "\($role): находок ZAP \($risks | length)"
+      + (if ($risks | length) > 0 then " (" + ($risks | group_by(.) | map("\(.[0])=\(length)") | join(", ")) + ")" else "" end)
+  ' "$out_dir/zap-$role.json"
+  if [[ -f "$out_dir/coverage-$role.json" ]]; then
+    jq -r --arg role "$role" '"\($role): запросов \(.requests), 401 - \(.unauthenticated401), коды \(.statuses | tojson)"' \
+      "$out_dir/coverage-$role.json"
+  fi
+done

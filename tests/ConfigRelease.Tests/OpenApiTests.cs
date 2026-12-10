@@ -49,4 +49,22 @@ public sealed class OpenApiTests : IDisposable
         Assert.Equal("integer", version.GetProperty("properties").GetProperty("number").GetProperty("type").GetString());
         Assert.False(version.GetProperty("properties").TryGetProperty("env", out _));
     }
+
+    // Примеры значений в телах запросов: по ним DAST строит запросы, которые доходят до проверки прав
+    // (dast/run-dast.sh). Без них сканер отправляет "John Doe" и упирается в 400 и 403.
+    [Fact]
+    public async Task Request_bodies_have_examples_from_seed_data()
+    {
+        var paths = (await DocumentAsync()).GetProperty("paths");
+        JsonElement Property(string path, string name) => paths.GetProperty(path).GetProperty("post").GetProperty("requestBody")
+            .GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("properties").GetProperty(name);
+
+        Assert.Equal("checkout", Property("/versions/list", "configId").GetProperty("examples")[0].GetString());
+        Assert.Equal("prod", Property("/versions/list", "environment").GetProperty("examples")[0].GetString());
+        Assert.Equal(["dev", "prod"], Property("/versions/list", "environment").GetProperty("enum").EnumerateArray().Select(e => e.GetString()).ToList());
+        Assert.Equal(1, Property("/versions/get", "number").GetProperty("examples")[0].GetInt32());
+        Assert.Equal(2, Property("/approvers/add", "userId").GetProperty("examples")[0].GetInt64());
+        Assert.True(Property("/consumer/configs/current", "includeSchema").GetProperty("examples")[0].GetBoolean());
+        Assert.Equal("Проверка DAST", Property("/proposals/reject", "reason").GetProperty("examples")[0].GetString());
+    }
 }
