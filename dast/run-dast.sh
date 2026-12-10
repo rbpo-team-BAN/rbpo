@@ -31,6 +31,9 @@ plan="$here/zap-plan.yaml"
 log_cmd=${DAST_SERVER_LOG_CMD:-}
 
 mkdir -p "$out_dir"
+# ZAP разрешает относительные пути из плана от каталога файла плана, а план лежит во временном
+# каталоге. Поэтому каталог отчётов переводится в абсолютный путь.
+out_dir=$(cd "$out_dir" && pwd)
 work=$(mktemp -d)
 chmod 700 "$work"
 trap 'rm -rf "$work"' EXIT
