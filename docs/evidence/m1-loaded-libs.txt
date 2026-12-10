@@ -1,0 +1,28 @@
+# Библиотеки, загруженные процессом сервера ConfigRelease
+# Дата: 2026-12-11. Образ собран локально из Dockerfile на 108e46b4b1b41290edce5ec1cf221f3cfae6975e (код совпадает с кандидатом 3b830b6).
+# image_id=sha256:6dba0daa9cf0b046c3c53bad5acd8f8f09c926a112799d5f9dc1ece2d2702c9a
+# Запуск: docker run -e CONFIGRELEASE_SEED=true, затем /health 200, O1 200, O4 400 (испорченный JSON) и 201.
+# Команда: docker exec <контейнер> sh -c 'grep -o "/[^ ]*\.so[^ ]*" /proc/1/maps | sort -u'
+# Процесс 1: dotnet ConfigRelease.Api.dll, uid=1654(app).
+# Версии системных пакетов, чьи библиотеки загружены:
+#   libc6 2.39-0ubuntu8.13
+#   libgcc-s1 14.2.0-4ubuntu2~24.04.1
+#   libssl3t64 3.0.13-0ubuntu3.18
+#   libstdc++6 14.2.0-4ubuntu2~24.04.1
+/app/runtimes/linux-x64/native/libe_sqlite3.so
+/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+/usr/lib/x86_64-linux-gnu/libc.so.6
+/usr/lib/x86_64-linux-gnu/libcrypto.so.3
+/usr/lib/x86_64-linux-gnu/libdl.so.2
+/usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+/usr/lib/x86_64-linux-gnu/libm.so.6
+/usr/lib/x86_64-linux-gnu/libpthread.so.0
+/usr/lib/x86_64-linux-gnu/librt.so.1
+/usr/lib/x86_64-linux-gnu/libssl.so.3
+/usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33
+/usr/share/dotnet/host/fxr/10.0.16/libhostfxr.so
+/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/libSystem.Native.so
+/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/libSystem.Security.Cryptography.Native.OpenSsl.so
+/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/libclrjit.so
+/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/libcoreclr.so
+/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/libhostpolicy.so
