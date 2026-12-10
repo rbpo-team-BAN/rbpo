@@ -71,8 +71,12 @@ for spec in "${roles[@]}"; do
   fi
 
   echo "== DAST: роль $role"
+  # ZAP печатает параметры плана, в том числе строку замены с токеном. Его вывод сразу
+  # проходит через фильтр, чтобы токен не попал ни в журнал CI, ни в файл журнала.
+  # Код выхода ZAP сохраняется благодаря pipefail.
   TARGET="$target" OPENAPI_FILE="$out_dir/openapi-$role.zap.json" ROLE="$role" REPORT_DIR="$out_dir" \
-    "$zap_dir/zap.sh" -cmd -dir "$work/home-$role" -silent -autorun "$work/plan-$role.yaml"
+    "$zap_dir/zap.sh" -cmd -dir "$work/home-$role" -silent -autorun "$work/plan-$role.yaml" 2>&1 \
+    | sed -u "s|$token|***|g"
   rm -f "$work/plan-$role.yaml"
 
   if [[ -n "$log_cmd" ]]; then
