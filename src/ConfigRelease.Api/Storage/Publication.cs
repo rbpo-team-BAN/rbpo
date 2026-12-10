@@ -15,7 +15,10 @@ internal static class Publication
         var previous = await db.Versions.SingleAsync(x => x.EnvId == pair.Id && x.Number == current.VersionNumber, ct);
         var marks = await db.FieldMarks.Where(x => x.EnvId == pair.Id).ToDictionaryAsync(x => x.FieldName, ct);
         var (schema, invalidSchema) = SchemaParser.Parse(Mapping.ParseJson(previous.SchemaJson));
-        if (schema is null) throw new InvalidOperationException(invalidSchema?.ToString());
+        if (schema is null)
+        {
+            throw new InvalidOperationException(invalidSchema?.ToString());
+        }
 
         var changes = Mapping.ParseJson(draft.ChangesJson);
         var conflict = Conflict(draft, changes, marks);
@@ -28,7 +31,9 @@ internal static class Publication
         var values = Overlay(Mapping.ParseJson(previous.ValuesJson), changes);
         var invalid = SnapshotValidator.Validate(schema, values);
         if (invalid is not null)
+        {
             return CommandOutcome.Discard(ApiErrors.Error(422, invalid.Code, invalid.Field, invalid.Rule));
+        }
 
         var version = checked(current.VersionNumber + 1);
         db.Versions.Add(new ConfigVersion { EnvId = pair.Id, Number = version, ValuesJson = values.GetRawText(),
@@ -64,8 +69,10 @@ internal static class Publication
             }
             var violation = SnapshotValidator.Validate(schema, Overlay(values, delta));
             if (violation is not null)
+            {
                 Reject(other, ReasonCodes.kSchemaInvalid, violation.Rule, EventTypes.kProposalSchemaInvalid,
                     new { proposalId = other.Id, rule = violation.Rule, triggeredByProposalId = draft.Id, version });
+            }
         }
 
         return CommandOutcome.Save(Results.Json(draft.ToDto(), ApiJson.Options));
@@ -91,8 +98,12 @@ internal static class Publication
     private static FieldMark? Conflict(Proposal p, JsonElement changes, Dictionary<string, FieldMark> marks)
     {
         foreach (var field in changes.EnumerateObject())
+        {
             if (marks.TryGetValue(field.Name, out var mark) && mark.LastChangedVersion > p.BaseVersion)
+            {
                 return mark;
+            }
+        }
         return null;
     }
 
@@ -100,7 +111,9 @@ internal static class Publication
     {
         var values = snapshot.EnumerateObject().ToDictionary(p => p.Name, p => p.Value);
         foreach (var field in changes.EnumerateObject())
+        {
             values[field.Name] = field.Value.GetProperty("new");
+        }
         return JsonSerializer.SerializeToElement(values);
     }
 }

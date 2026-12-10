@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ConfigRelease.Api.Endpoints;
 
+/// <summary>Решения по сохранённым предложениям: апрув, отклонение и отзыв.</summary>
 public static class ProposalDecisions
 {
     private enum Action { Approve, Reject, Withdraw }
@@ -27,14 +28,20 @@ public static class ProposalDecisions
         if (action == Action.Reject)
         {
             var (body, error) = await JsonBody.ReadAsync<RejectRequest>(request, ct);
-            if (body is null) return error!;
+            if (body is null)
+            {
+                return error ?? throw new InvalidOperationException("Missing request validation result.");
+            }
             id = body.ProposalId;
             reason = body.Reason.Trim();
         }
         else
         {
             var (body, error) = await JsonBody.ReadAsync<ProposalIdRequest>(request, ct);
-            if (body is null) return error!;
+            if (body is null)
+            {
+                return error ?? throw new InvalidOperationException("Missing request validation result.");
+            }
             id = body.ProposalId;
         }
 
@@ -46,7 +53,10 @@ public static class ProposalDecisions
                        where proposal.Id == id
                        select new { Proposal = proposal, Pair = pair };
             var row = await rows.SingleOrDefaultAsync(token);
-            if (row is null) return CommandOutcome.Discard(ApiErrors.NotFound());
+            if (row is null)
+            {
+                return CommandOutcome.Discard(ApiErrors.NotFound());
+            }
 
             var p = row.Proposal;
             var withdraw = action == Action.Withdraw;
@@ -54,13 +64,19 @@ public static class ProposalDecisions
             if (!await allowed.AnyAsync(pair => pair.Id == p.EnvId, token)
                 || (withdraw && p.AuthorId != actor)
                 || (action == Action.Approve && row.Pair.Env == Env.Prod && p.AuthorId == actor))
+            {
                 return CommandOutcome.Discard(ApiErrors.Forbidden());
+            }
 
             if (p.Status != ProposalStatus.InReview)
-                return CommandOutcome.Discard(ApiErrors.Error(409, "proposal_closed"));
+            {
+                return CommandOutcome.Discard(ApiErrors.Error(409, "proposal_finalized"));
+            }
 
             if (action == Action.Approve)
+            {
                 return await Publication.ApplyAsync(db, row.Pair, p, actor, time, token);
+            }
 
             p.Status = ProposalStatus.Rejected;
             p.DecidedBy = actor;

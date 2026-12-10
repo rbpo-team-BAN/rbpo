@@ -42,6 +42,19 @@ public sealed class ProposalDecisionTests : IDisposable
     }
 
     [Fact]
+    public async Task D04_P4_Removed_approver_loses_both_decisions_with_same_token()
+    {
+        var id = host.AddProposal("checkout", Env.Prod, "bob");
+        var alice = host.UserClient("alice");
+        await (await host.UserClient("admin").PostJsonAsync("/approvers/remove",
+            new { configId = "checkout", userId = host.UserId("alice") })).AssertStatusAsync(HttpStatusCode.OK);
+        var before = host.StateSnapshot();
+        await (await alice.PostJsonAsync("/proposals/approve", new { proposalId = id })).AssertStatusAsync(HttpStatusCode.Forbidden);
+        await (await alice.PostJsonAsync("/proposals/reject", new { proposalId = id, reason = "проверка" })).AssertStatusAsync(HttpStatusCode.Forbidden);
+        Assert.Equal(before, host.StateSnapshot());
+    }
+
+    [Fact]
     public async Task D04_P3_Approve_uses_only_stored_pair_and_changes()
     {
         var dev = host.AddProposal("checkout", Env.Dev, "alice");
@@ -202,7 +215,9 @@ public sealed class ProposalDecisionTests : IDisposable
         Assert.Equal(first, details.GetProperty("triggeredByProposalId").GetInt64());
         Assert.Equal(2, details.GetProperty("version").GetInt32());
         Assert.Equal("lessOrEqual:minPoolSize:maxPoolSize", details.GetProperty("rule").GetString());
-        await (await Decide(second, "dave")).AssertStatusAsync(HttpStatusCode.Conflict);
+        var finalized = await Decide(second, "dave");
+        await finalized.AssertStatusAsync(HttpStatusCode.Conflict);
+        Assert.Equal("proposal_finalized", await finalized.ErrorCodeAsync());
     }
 
     [Fact]

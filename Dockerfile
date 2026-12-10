@@ -12,6 +12,9 @@ COPY src/ConfigRelease.Api/ src/ConfigRelease.Api/
 RUN dotnet publish src/ConfigRelease.Api/ConfigRelease.Api.csproj --configuration Release --no-restore --output /app -p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.16@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 AS runtime
+RUN apt-get update \
+    && apt-get install -y --only-upgrade --no-install-recommends libc6 libc-bin \
+    && rm -rf /var/lib/apt/lists/*
 ARG BUILD_REVISION=unrecorded
 LABEL org.opencontainers.image.title="configrelease" \
       org.opencontainers.image.revision="$BUILD_REVISION"

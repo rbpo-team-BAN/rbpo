@@ -4,7 +4,10 @@ public sealed record RejectRequest(long ProposalId, string Reason) : IRequestBod
 {
     public string? InvalidField()
     {
-        if (!RequestRules.IsId(ProposalId)) return "proposalId";
+        if (!RequestRules.IsId(ProposalId))
+        {
+            return "proposalId";
+        }
         return string.IsNullOrWhiteSpace(Reason) ? "reason" : null;
     }
 }
